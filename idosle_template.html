@@ -288,11 +288,20 @@ const encLegs=g=>g.map(x=>[L[x.l].n+"|"+L[x.l].t,S[x.to]]);
 const decLegs=a=>Array.isArray(a)?a.map(x=>Array.isArray(x)?{l:LI.get(x[0]),to:SI.get(x[1])}:{}):null;
 function note(t){const el=$("copy-toast");el.textContent=t;el.classList.add("show");clearTimeout(window.copyToastTimer);window.copyToastTimer=setTimeout(()=>el.classList.remove("show"),3200)}
 function pushSoon(){if(!API||!acct)return;clearTimeout(syncTimer);syncTimer=setTimeout(pushGame,350)}
+let pushing=false,pushAgain=false,rev=0;   // rev = číslo místní změny; odesílání se řadí za sebe (nikdy dvě naráz)
 async function pushGame(){if(!API||!acct)return;
- try{const j=await post(API+"/game",{date:KEY,base:syncT,legs:encLegs(legs),st:t0,te});syncT=j.t;dirty=false}
- catch(e){if(e.code==="conflict"&&e.data)adopt(e.data)}}
+ if(pushing){pushAgain=true;return}
+ pushing=true;
+ try{do{pushAgain=false;const sent=rev;
+   try{const j=await post(API+"/game",{date:KEY,base:syncT,legs:encLegs(legs),st:t0,te});syncT=j.t;if(rev===sent)dirty=false;else pushAgain=true}   // mezitím přibyly tahy: pošli i je
+   catch(e){
+    if(e.code==="conflict"&&e.data){const sg=decLegs(e.data.legs||[]);
+     // server je jen o krok pozadu za námi (naše dřívější odeslání): přebázuj a pošli znovu; skutečně novější stav z jiného zařízení se převezme
+     if(sg&&valid(sg)&&sg.length<=legs.length&&sg.every((x,i)=>legs[i].l===x.l&&legs[i].to===x.to)){syncT=e.data.t;pushAgain=true}
+     else adopt(e.data)}}
+  }while(pushAgain)}finally{pushing=false}}
 function adopt(j){const g=decLegs(j.legs||[]);if(!g||!valid(g))return;legs=g;pend=null;confirmT=false;syncT=j.t;dirty=false;{const st=Number(j.st)||null;t0=st&&t0?Math.min(st,t0):(st||t0);te=Number(j.te)||null}saveLocal();render();note("Načetla se rozehraná hra z tvého účtu.")}
-async function pullGame(){if(!API||!acct||sending)return;
+async function pullGame(){if(!API||!acct||sending||pushing)return;
  let j;try{j=await jf(`${API}/game?date=${KEY}`,{cache:"no-store"})}catch(e){return}
  const sg=Array.isArray(j.legs)?decLegs(j.legs):[];if(!sg||!valid(sg))return;
  if(j.t&&j.t===syncT)return;                                   // nic nového
@@ -346,7 +355,7 @@ function valid(g){if(!Array.isArray(g))return false;let c=P.a;const u=new Set(),
 try{const j=JSON.parse(localStorage.getItem("idosle:"+KEY)||"null"),g=j&&j.v===2&&j.k===SK?j.legs.map(([a,b])=>({l:LI.get(a),to:SI.get(b)})):null;
  if(g&&valid(g)){legs=g;t0=Number(j.t0)||null;te=Number(j.te)||null}else localStorage.removeItem("idosle:"+KEY)}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem("idosle:"+KEY,JSON.stringify({v:2,k:SK,t0,te,legs:legs.map(x=>[L[x.l].n+"|"+L[x.l].t,S[x.to]])}))}catch(e){}};
-let dirty=false;const save=()=>{saveLocal();dirty=true;pushSoon()};
+let dirty=false;const save=()=>{saveLocal();dirty=true;rev++;pushSoon()};
 const cur=()=>legs.length?legs[legs.length-1].to:P.a;
 const usedSet=()=>new Set(legs.map(x=>x.l));
 const visited=()=>new Set([P.a,...legs.map(x=>x.to)]);
