@@ -183,7 +183,7 @@ button[data-a="share"]:focus-visible{
 <h1>IDOS<b>le</b></h1>
 <p class="sub" id="sub"></p>
 <section class="card"><div class="goal" id="goal"></div>
-<p class="rules">Najdi trasu s co nejméně spoji (přestupy). Každou linku lze použít nejvýše jednou, vystoupením ji spotřebuješ. Přestupní zastávka se nesmí opakovat (ani start). Cesta končí vystoupením v cíli. Při stejném počtu spojů rozhoduje čas (měří se od prvního výběru linky).</p>
+<p class="rules">Najdi trasu s co nejméně spoji (přestupy). Každou linku lze použít nejvýše jednou, vystoupením ji spotřebuješ. Přestupní zastávka se nesmí opakovat (ani start). Cesta končí vystoupením v cíli. Při stejném počtu spojů rozhoduje čas (měří se od prvního výběru linky). Tah můžeš vzít zpět jen jednou, tlačítko „Jiná linka“ je dostupné vždy.</p>
 <div class="clock" id="clock"></div></section>
 <section class="card" id="mapcard"><div class="mapwrap"><svg id="map" class="map" role="img" aria-label="Mapa trasy" viewBox="0 0 400 300"></svg>
 <div class="mt" id="mt" hidden></div><div class="zoom"><button class="btn" data-a="zin" aria-label="Přiblížit">+</button><button class="btn" data-a="zout" aria-label="Oddálit">−</button><button class="btn" data-a="zreset" aria-label="Celá trasa" title="Celá trasa">⤢</button></div></div>
@@ -262,7 +262,7 @@ const $=id=>document.getElementById(id);
 const fg=c=>{const h=c.replace("#",""),v=[0,2,4].map(i=>parseInt(h.substr(i,2),16));return(v[0]*299+v[1]*587+v[2]*114)/1000>150?"#111":"#fff"};
 const IC={0:"🚊",1:"🚇",2:"🚆",3:"🚌",11:"🚌"},ic=l=>IC[L[l].t]||"🚌";
 const badge=l=>`<span class="badge" style="background:${L[l].c};color:${fg(L[l].c)}">${esc(L[l].n)}</span>`;
-let t0=null,te=null,legs=[],pend=null,filter="",final=null,confirmT=false,pathOpen=false;
+let t0=null,te=null,undos=0,legs=[],pend=null,filter="",final=null,confirmT=false,pathOpen=false;
 // žebříček + přihlášení přes Google: v ostrém provozu přes /api (relační cookie), v ukázce nasimulováno v prohlížeči
 const API=DATA.api?DATA.api.replace(/\/puzzle$/,""):null;let LBON=!!(API||DATA.demo);
 let acct=null,acctOpen=false,acctMsg="",clientId=null,upMsg="",sending=false,board=null,boardErr=false,boardReq=false,gsiReady=false;
@@ -293,14 +293,14 @@ async function pushGame(){if(!API||!acct)return;
  if(pushing){pushAgain=true;return}
  pushing=true;
  try{do{pushAgain=false;const sent=rev;
-   try{const j=await post(API+"/game",{date:KEY,base:syncT,legs:encLegs(legs),st:t0,te});syncT=j.t;if(rev===sent)dirty=false;else pushAgain=true}   // mezitím přibyly tahy: pošli i je
+   try{const j=await post(API+"/game",{date:KEY,base:syncT,legs:encLegs(legs),un:undos,st:t0,te});syncT=j.t;if(rev===sent)dirty=false;else pushAgain=true}   // mezitím přibyly tahy: pošli i je
    catch(e){
     if(e.code==="conflict"&&e.data){const sg=decLegs(e.data.legs||[]);
      // server je jen o krok pozadu za námi (naše dřívější odeslání): přebázuj a pošli znovu; skutečně novější stav z jiného zařízení se převezme
      if(sg&&valid(sg)&&sg.length<=legs.length&&sg.every((x,i)=>legs[i].l===x.l&&legs[i].to===x.to)){syncT=e.data.t;pushAgain=true}
      else adopt(e.data)}}
   }while(pushAgain)}finally{pushing=false}}
-function adopt(j){const g=decLegs(j.legs||[]);if(!g||!valid(g))return;legs=g;pend=null;confirmT=false;syncT=j.t;dirty=false;{const st=Number(j.st)||null;t0=st&&t0?Math.min(st,t0):(st||t0);te=Number(j.te)||null}saveLocal();render();note("Načetla se rozehraná hra z tvého účtu.")}
+function adopt(j){const g=decLegs(j.legs||[]);if(!g||!valid(g))return;legs=g;undos=Math.max(undos,Number(j.un)||0);pend=null;confirmT=false;syncT=j.t;dirty=false;{const st=Number(j.st)||null;t0=st&&t0?Math.min(st,t0):(st||t0);te=Number(j.te)||null}saveLocal();render();note("Načetla se rozehraná hra z tvého účtu.")}
 async function pullGame(){if(!API||!acct||sending||pushing)return;
  let j;try{j=await jf(`${API}/game?date=${KEY}`,{cache:"no-store"})}catch(e){return}
  const sg=Array.isArray(j.legs)?decLegs(j.legs):[];if(!sg||!valid(sg))return;
@@ -353,8 +353,8 @@ function valid(g){if(!Array.isArray(g))return false;let c=P.a;const u=new Set(),
   const r=reach[x.l].get(c);if(!r||!r.includes(x.to)||v.has(x.to)||(x.to===P.b&&i<g.length-1))return false;u.add(x.l);v.add(x.to);c=x.to}return true}
 // ukládá se podle názvů linek a zastávek (ne podle pořadí v datech), takže přežije nový build
 try{const j=JSON.parse(localStorage.getItem("idosle:"+KEY)||"null"),g=j&&j.v===2&&j.k===SK?j.legs.map(([a,b])=>({l:LI.get(a),to:SI.get(b)})):null;
- if(g&&valid(g)){legs=g;t0=Number(j.t0)||null;te=Number(j.te)||null}else localStorage.removeItem("idosle:"+KEY)}catch(e){}
-const saveLocal=()=>{try{localStorage.setItem("idosle:"+KEY,JSON.stringify({v:2,k:SK,t0,te,legs:legs.map(x=>[L[x.l].n+"|"+L[x.l].t,S[x.to]])}))}catch(e){}};
+ if(g&&valid(g)){legs=g;undos=Number(j.un)||0;t0=Number(j.t0)||null;te=Number(j.te)||null}else localStorage.removeItem("idosle:"+KEY)}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem("idosle:"+KEY,JSON.stringify({v:2,k:SK,un:undos,t0,te,legs:legs.map(x=>[L[x.l].n+"|"+L[x.l].t,S[x.to]])}))}catch(e){}};
 let dirty=false;const save=()=>{saveLocal();dirty=true;rev++;pushSoon()};
 const cur=()=>legs.length?legs[legs.length-1].to:P.a;
 const usedSet=()=>new Set(legs.map(x=>x.l));
@@ -446,7 +446,7 @@ function render(){
  const pe=$("path");pe.hidden=!legs.length;
  $("medals").hidden=true;$("board").hidden=true;
  pe.innerHTML=`<details${pathOpen?" open":""}><summary>Tvoje trasa · ${legs.length} ${legs.length==1?"spoj":legs.length>=2&&legs.length<=4?"spoje":"spojů"}</summary>`+legs.map((x,i)=>{const f=i?legs[i-1].to:P.a;return`<div class="leg"><i>${i+1}.</i>${badge(x.l)}<span>${esc(S[f])} → <b>${esc(S[x.to])}</b></span></div>`}).join("")+"</details>";
- const p=$("panel"),undo=`<button class="btn" data-a="undo" ${legs.length?"":"disabled"}>↶ Zpět</button>`;
+ const p=$("panel"),undo=`<button class="btn" data-a="undo" ${legs.length&&undos<1?"":"disabled"}>↶ Zpět ${undos<1?"(zbývá 1×)":"(vyčerpáno)"}</button>`;
  if(done()){
   if(!final){const sp=P.best?null:shortest(P.a,P.b);final=P.best||(sp?sp.length:legs.length)}
   const n=legs.length;
@@ -483,7 +483,7 @@ document.addEventListener("click",e=>{
  else if(b.dataset.s!==undefined)chooseExit(+b.dataset.s)
  else if(b.dataset.a==="finish"){te=srv();legs.push({l:pend,to:P.b});pend=null;confirmT=false;save()}
  else if(b.dataset.a==="cancel")confirmT=false;
- else if(b.dataset.a==="undo"){if(done())return;confirmT=false;if(pend!==null)pend=null;else legs.pop();save()}
+ else if(b.dataset.a==="undo"){if(done()||!legs.length||undos>=1)return;confirmT=false;pend=null;legs.pop();undos++;save();clearTimeout(syncTimer);pushGame()}
  else if(b.dataset.a==="back"){pend=null;confirmT=false}
  else if(b.dataset.a==="zin"||b.dataset.a==="zout"){zoomAt(.5,.5,b.dataset.a==="zin"?.6:1/.6);return}
  else if(b.dataset.a==="zreset"){mv=null;drawMap();return}
