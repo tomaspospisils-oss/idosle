@@ -49,7 +49,7 @@ html::-webkit-scrollbar{width:9px}
 html::-webkit-scrollbar-track{background:var(--bg)}
 html::-webkit-scrollbar-thumb{background:var(--mut);border:2px solid var(--bg);border-radius:8px}
 .sb{text-align:left;background:transparent;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
-.sb:hover{border-color:var(--acc)}.sb.t{border-color:var(--ok);color:var(--ok);font-weight:700}
+.sb:hover{border-color:var(--acc)}.sb:disabled{cursor:not-allowed}.sb.off:hover{border-color:var(--line)}.sb.off .nm{color:var(--mut)}.sb .why{color:var(--bad);font-size:.72rem;font-weight:600;margin-left:8px}.sb.t{border-color:var(--ok);color:var(--ok);font-weight:700}
 input{width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;margin-bottom:8px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .btn{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 13px}
@@ -359,11 +359,16 @@ let dirty=false;const save=()=>{saveLocal();dirty=true;rev++;pushSoon()};
 const cur=()=>legs.length?legs[legs.length-1].to:P.a;
 const usedSet=()=>new Set(legs.map(x=>x.l));
 const visited=()=>new Set([P.a,...legs.map(x=>x.to)]);
-const toT=L.map((_,l)=>[...reach[l].values()].some(a=>a.includes(P.b)));
-// dá se ještě z aktuální zastávky dojet do cíle (nepoužité linky, žádné opakované přestupní zastávky)?
-function canReach(){const c=cur(),V=visited(),U=usedSet(),seen=new Set([c]),q=[c];
- while(q.length){const x=q.shift();for(const l of at[x]){if(U.has(l))continue;for(const t of reach[l].get(x)){if(t===P.b)return true;if(V.has(t)||seen.has(t))continue;seen.add(t);q.push(t)}}}return false}
-function chooseExit(t){if(t===P.b)confirmT=true;else{legs.push({l:pend,to:t});pend=null;save()}}
+// proč se po vystoupení v t (z linky l) nedá dál hrát: „Slepá ulička“ = odsud nejede žádná nepoužitá linka k nové zastávce,
+// „Nemožný dojezd“ = k cíli už nevede žádná cesta s nepoužitými linkami a novými zastávkami; "" = v pořádku
+function blockReason(l,t){if(t===P.b)return"";const U=usedSet();U.add(l);const V=visited();V.add(t);
+ if(!at[t].some(x=>!U.has(x)&&reach[x].get(t).some(y=>!V.has(y))))return"Slepá ulička";
+ const seen=new Set([t]),q=[t];
+ while(q.length){const x=q.pop();for(const m of at[x]){if(U.has(m))continue;for(const y of reach[m].get(x)){if(y===P.b)return"";if(V.has(y)||seen.has(y))continue;seen.add(y);q.push(y)}}}
+ return"Nemožný dojezd"}
+let bcKey="",bcMap=new Map();   // výsledky se drží, dokud se nezmění trasa nebo vybraná linka (hledání v seznamu je nepřepočítává)
+function reasonFor(l,t){const k=legs.map(x=>x.l+"."+x.to).join(",")+"|"+l;if(k!==bcKey){bcKey=k;bcMap=new Map()}if(!bcMap.has(t))bcMap.set(t,blockReason(l,t));return bcMap.get(t)}
+function chooseExit(t){if(pend!==null&&reasonFor(pend,t))return;if(t===P.b)confirmT=true;else{legs.push({l:pend,to:t});pend=null;save()}}
 // medaile podle optima o (nejmenší možný počet spojů): 💎 = optimum, 🥇 do 1,5×o, 🥈 do 2×o, 🥉 do 3×o, jinak žádná (zaokrouhleno dolů)
 function medalTiers(o){const g=Math.floor(o*3/2),sv=o*2,br=o*3;
  return[{e:"💎",n:"Diamantová",lo:o,hi:o},{e:"🥇",n:"Zlatá",lo:o+1,hi:g},{e:"🥈",n:"Stříbrná",lo:g+1,hi:sv},{e:"🥉",n:"Bronzová",lo:sv+1,hi:br},{e:"–",n:"Žádná",lo:br+1,hi:Infinity}]}
@@ -382,13 +387,13 @@ const MODES=["line","none","last"];
 let mapMode=(()=>{try{const v=localStorage.getItem("idosle:mapmode");return MODES.includes(v)?v:"line"}catch(e){return"line"}})();
 const NB=XY?(()=>{const a=XY.map((_,i)=>pj(i)).filter(Boolean),xs=a.map(p=>p[0]),ys=a.map(p=>p[1]);return Math.max(Math.max(...xs)-Math.min(...xs),(Math.max(...ys)-Math.min(...ys))*4/3)*1.3})():1;
 const vb=()=>{const h=cv.w*.75;return`${fx(cv.cx-cv.w/2)} ${fx(cv.cy-h/2)} ${fx(cv.w)} ${fx(h)}`};
-let hits=[],exs=[],tap=null;
+let hits=[],exs=[],exsAll=new Set(),tap=null;
 function hideTip(){const t=$("mt"),h=$("hl");if(t)t.hidden=true;if(h)h.setAttribute("visibility","hidden")}
 function nearest(e,list){const r=$("map").getBoundingClientRect(),k=cv.w/r.width,wx=cv.cx-cv.w/2+(e.clientX-r.left)*k,wy=cv.cy-cv.w*.375+(e.clientY-r.top)*k;let best=-1,bd=16*k;
  for(const i of list){const p=pj(i),d=Math.hypot(p[0]-wx,p[1]-wy);if(d<bd){bd=d;best=i}}return best}
 function hover(e){if(!cv)return;const el=$("map"),tip=$("mt"),hl=$("hl"),r=el.getBoundingClientRect(),k=cv.w/r.width,x0=cv.cx-cv.w/2,y0=cv.cy-cv.w*.375,best=nearest(e,hits);
  if(best<0){hideTip();return}
- const p=pj(best);tip.textContent=S[best]+(best===P.b?" 🏁":"");tip.hidden=false;
+ const p=pj(best);tip.textContent=S[best]+(best===P.b?" 🏁":"")+(pend!==null&&exsAll.has(best)&&reasonFor(pend,best)?" – "+reasonFor(pend,best):"");tip.hidden=false;
  tip.style.left=Math.min(Math.max((p[0]-x0)/k,50),r.width-50)+"px";tip.style.top=(p[1]-y0)/k+"px";
  if(hl){hl.setAttribute("cx",fx(p[0]));hl.setAttribute("cy",fx(p[1]));hl.setAttribute("visibility","visible")}}
 // vystoupení kliknutím na mapě: myš = klik, dotyk = dvojklep na stejné zastávce
@@ -425,13 +430,13 @@ function drawMap(){
  let o=`<path class="bg" d="${BG}"/>`;
  pv.forEach(q=>o+=poly(q,"pv","stroke:"+L[pend].c));
  lg.forEach(g=>o+=poly(g.ps,"cs"));lg.forEach(g=>o+=poly(g.ps,"ln","stroke:"+L[g.l].c));
- ex.forEach(t=>{const p=pj(t);if(p)o+=`<circle class="ex" cx="${fx(p[0])}" cy="${fx(p[1])}" r="${fx(3.5*u)}" style="stroke:${L[pend].c}"/>`});
+ ex.forEach(t=>{const p=pj(t);if(p)o+=`<circle class="ex" cx="${fx(p[0])}" cy="${fx(p[1])}" r="${fx(3.5*u)}" style="stroke:${reasonFor(pend,t)?"var(--mut);opacity:.55":L[pend].c}"/>`});
  const mk=(i,cl,tx,r)=>{const p=pj(i);return p?`<g class="mk ${cl}"><circle cx="${fx(p[0])}" cy="${fx(p[1])}" r="${fx(r*u)}"/><text x="${fx(p[0])}" y="${fx(p[1]+.38*r*u)}" font-size="${fx(1.1*r*u)}">${tx}</text></g>`:""};
  const lab=(i,t)=>{const p=pj(i);if(!p)return"";const lf=p[0]>cx+w*.1;return`<text class="lab" x="${fx(p[0]+(lf?-1:1)*13*u)}" y="${fx(p[1]+4*u)}" font-size="${fx(12*u)}" stroke-width="${fx(3*u)}" text-anchor="${lf?"end":"start"}">${esc(t)}</text>`};
  legs.forEach((x,i)=>{if(x.to!==P.b)o+=mk(x.to,"x",i+1,9)});
  o+=mk(P.a,"s","S",10)+mk(P.b,"t","🏁",10)+lab(P.a,S[P.a])+lab(P.b,S[P.b]);
  if(!done()){const p=pj(c);if(p)o+=`<circle class="cur" cx="${fx(p[0])}" cy="${fx(p[1])}" r="${fx(15*u)}"/>`}
- exs=ex.filter(i=>pj(i));hits=[...ex,...legs.map(x=>x.to),P.a,P.b].filter(i=>pj(i));o+=`<circle id="hl" class="hl" r="${fx(13*u)}" cx="0" cy="0" visibility="hidden"/>`;
+ exs=ex.filter(i=>pj(i)&&!reasonFor(pend,i));exsAll=new Set(ex);hits=[...ex,...legs.map(x=>x.to),P.a,P.b].filter(i=>pj(i));o+=`<circle id="hl" class="hl" r="${fx(13*u)}" cx="0" cy="0" visibility="hidden"/>`;
  const el=$("map");el.setAttribute("viewBox",vb());el.innerHTML=o;hideTip();$("mapcard").hidden=false}
 function render(){
  drawMap();
@@ -454,19 +459,17 @@ function render(){
    bd.innerHTML=boardErr?`<h2>Žebříček</h2><p class="rules">Žebříček se nepodařilo načíst.</p>`:!board?`<h2>Žebříček</h2><p class="rules">Načítám…</p>`:`<h2>Žebříček dne · ${board.total} ${board.total==1?"hráč":board.total>=2&&board.total<=4?"hráči":"hráčů"}</h2>${board.top.length?`<table class="med lbt"><tr><th>#</th><th>Jméno</th><th>Spojů</th><th>Čas</th></tr>${board.top.map((x,i)=>row(i+1,x,x.me)).join("")}${board.me&&board.me.rank>board.top.length?`<tr><td></td><td>…</td><td></td><td></td></tr>`+row(board.me.rank,board.me,true):""}</table>`:`<p class="rules">Zatím nikdo nenahrál výsledek.</p>`}`}
   return}
  const c=cur();
- const dead=!canReach(),allUsed=toT.every((v,l)=>!v||usedSet().has(l));
- const warn=dead?`<div class="wbox"><b>⚠️ Do cíle už nedojedeš.</b><br>${allUsed?"Všechny linky, které jedou do cíle, jsi už využil.":"Z téhle zastávky už k cíli nevede žádná cesta s nepoužitými linkami a novými zastávkami."} Vrať se tlačítkem Zpět a zkus jinou cestu.</div>`:"";
- const head0=`<h2>Jsi na zastávce</h2><div style="font-size:1.2rem;font-weight:700;margin-bottom:10px">${esc(S[c])}</div>`,head=warn+head0;
+ const head=`<h2>Jsi na zastávce</h2><div style="font-size:1.2rem;font-weight:700;margin-bottom:10px">${esc(S[c])}</div>`;
  if(pend===null){
   const V=visited(),ls=at[c].filter(l=>!usedSet().has(l)&&reach[l].get(c).some(t=>!V.has(t)));
-  p.innerHTML=(ls.length?head:head0)+(ls.length?`<h2>Nastup na linku</h2><div class="grid">${ls.map(l=>`<button class="lb" data-l="${l}" style="background:${L[l].c};color:${fg(L[l].c)}">${esc(L[l].n)}</button>`).join("")}</div>`
-   :`<p class="warn"><b>Slepá ulička.</b> Odsud už nejede žádná nepoužitá linka k nové zastávce.</p>`)+`<div class="row">${undo}</div>`;
+  p.innerHTML=head+(ls.length?`<h2>Nastup na linku</h2><div class="grid">${ls.map(l=>`<button class="lb" data-l="${l}" style="background:${L[l].c};color:${fg(L[l].c)}">${esc(L[l].n)}</button>`).join("")}</div>`
+   :`<p class="rules">Odsud už nejede žádná další linka – použij Zpět.</p>`)+`<div class="row">${undo}</div>`;
  }else{
   if(confirmT){p.innerHTML=head+`<div class="wbox"><b>Pozor, tohle je konec hry.</b><br>Vystoupením v cíli (${esc(S[P.b])}) trasu uzavřeš a vrátit se zpět už nepůjde. Výsledek bude ${legs.length+1} ${legs.length+1==1?"spoj":legs.length+1<=4?"spoje":"spojů"}.</div><div class="row"><button class="btn p" data-a="finish">Dokončit hru</button><button class="btn" data-a="cancel">Ještě to zkusím lépe</button></div>`;return}
   const ts=reach[pend].get(c).filter(t=>!visited().has(t)).sort((x,y)=>S[x].localeCompare(S[y],"cs"));
   const fl=ts.filter(t=>S[t].toLowerCase().includes(filter.toLowerCase()));
   p.innerHTML=head+`<h2>Jedeš linkou ${badge(pend)} – kde vystoupíš?</h2><input id="q" placeholder="Hledat zastávku…" value="${esc(filter)}" autocomplete="off">
-  <div class="stops">${fl.map(t=>`<button class="sb${t===P.b?" t":""}" data-s="${t}">${esc(S[t])}${t===P.b?" 🏁":""}</button>`).join("")||'<span class="rules">Nic nenalezeno</span>'}</div>
+  <div class="stops">${fl.map(t=>`${(()=>{const why=reasonFor(pend,t);return`<button class="sb${t===P.b?" t":""}${why?" off":""}" data-s="${t}"${why?" disabled":""}><span class="nm">${esc(S[t])}${t===P.b?" 🏁":""}</span>${why?`<small class="why">${why}</small>`:""}</button>`})()}`).join("")||'<span class="rules">Nic nenalezeno</span>'}</div>
   <div class="row"><button class="btn" data-a="back">← Jiná linka</button>${undo}</div>`;
   const q=$("q");q.oninput=()=>{filter=q.value;const pos=q.selectionStart;render();const n=$("q");n.focus();n.setSelectionRange(pos,pos)};
  }
