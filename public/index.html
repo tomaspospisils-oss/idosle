@@ -502,7 +502,7 @@ document.addEventListener("click",e=>{
  else if(b.dataset.a==="rename"){const i=$("un");rename(i?i.value:"");return}
  else if(b.dataset.a==="logout"){logout();return}
  else if(b.dataset.a==="login-demo"){acct={name:"Hráč-4821",score:12.4,games:3,autoUpload:true};renderAcct();if(done())loadBoard();return}
- else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů (optimum: ${final})${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
+ else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
   const toast=$("copy-toast");
   const showToast=()=>{toast.classList.add("show");clearTimeout(window.copyToastTimer);window.copyToastTimer=setTimeout(()=>toast.classList.remove("show"),2600)};
   if(navigator.clipboard&&navigator.clipboard.writeText){
