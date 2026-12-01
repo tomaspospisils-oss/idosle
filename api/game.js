@@ -25,10 +25,9 @@ module.exports = async (req, res) => {
     if (!L.validate(g, p[0], p[1], idx, true)) return res.status(400).json({ error: "invalid" });
     const num = v => { v = Number(v); return Number.isFinite(v) && v > 0 && v <= Date.now() + 60000 ? Math.round(v) : null; };   // začátek / konec měření času
     const key = `game:${sub}:${date}`, [cur] = await L.redis([["GET", key]]), c = cur ? JSON.parse(cur) : null;
-    if (c && c.t !== Number(b.base || 0)) return res.status(409).json({ error: "conflict", legs: c.legs, un: c.un || 0, t: c.t, st: c.st || null, te: c.te || null });
+    if (c && c.t !== Number(b.base || 0)) return res.status(409).json({ error: "conflict", legs: c.legs, t: c.t, st: c.st || null, te: c.te || null });
     const t = Math.max(Date.now(), (c ? c.t : 0) + 1);
-    const un = Math.min(Math.max(parseInt(b.un) || 0, (c && c.un) || 0), 9);   // počet použitých vrácení tahu; nikdy neklesá
-    await L.redis([["SET", key, JSON.stringify({ legs: b.legs, un, t, st: num(b.st), te: num(b.te) }), "EX", String(TTL)]]);
+    await L.redis([["SET", key, JSON.stringify({ legs: b.legs, t, st: num(b.st), te: num(b.te) }), "EX", String(TTL)]]);
     res.status(200).json({ ok: true, t });
   } catch (e) { res.status(503).json({ error: "storage" }); }
 };

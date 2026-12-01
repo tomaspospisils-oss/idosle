@@ -90,9 +90,9 @@ async function ensureUser(sub, email) {                                         
   throw new Error("name");
 }
 const MAP_MODES = ["line", "none", "last"];
-async function getUser(sub) {                                                        // {name, mapMode|null} nebo null
-  const [r] = await redis([["HMGET", "u:" + sub, "name", "mapmode"]]);
-  return r && r[0] ? { name: r[0], mapMode: MAP_MODES.includes(r[1]) ? r[1] : null } : null;
+async function getUser(sub) {                                                        // {name, mapMode|null, score, games} nebo null
+  const [r] = await redis([["HMGET", "u:" + sub, "name", "mapmode", "score", "games", "autoup"]]);   // score je v setinách bodu (celé číslo)
+  return r && r[0] ? { name: r[0], mapMode: MAP_MODES.includes(r[1]) ? r[1] : null, score: (parseInt(r[2]) || 0) / 100, games: parseInt(r[3]) || 0, autoUpload: r[4] !== "0" } : null;
 }
 async function rename(sub, raw) {                                                    // vrací nové jméno, nebo vyhodí "badname"/"taken"
   const nm = checkName(raw); if (!nm) throw new Error("badname");
