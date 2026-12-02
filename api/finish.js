@@ -20,6 +20,8 @@ module.exports = async (req, res) => {
     const [first] = await L.redis([["SET", `fin:${sub}:${date}`, String(pts), "NX", "EX", "7776000"]]);
     if (first) await L.redis([["HINCRBY", "u:" + sub, "score", String(pts)], ["HINCRBY", "u:" + sub, "games", "1"]]);
     const u = await L.getUser(sub);
+    // celkové žebříčky (api/totals.js): vždy se zapíše aktuální součet, takže se doplní i hráči s body z doby před žebříčky
+    await L.redis([["ZADD", "rank:score", String(Math.round(u.score * 100)), sub], ["ZADD", "rank:games", String(u.games), sub]]);
     res.status(200).json({ ok: true, added: first ? pts / 100 : 0, already: !first, points: pts / 100, total: u.score, games: u.games });
   } catch (e) { res.status(503).json({ error: "storage" }); }
 };

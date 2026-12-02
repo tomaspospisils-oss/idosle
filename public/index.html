@@ -84,6 +84,10 @@ input{width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;margin-bott
 .lbt td:first-child,.lbt th:first-child{width:2.6em;color:var(--mut)}.lbt td:nth-child(2),.lbt th:nth-child(2){text-align:left}
 .topbar{min-height:44px}
 /* přihlášení: úplně vpravo nahoře jako štítek aktualizace, ale na rozdíl od něj se stránkou posouvá */
+#totbtn{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left));z-index:25}
+@media (max-width:480px){#acct .chip{max-width:calc(100vw - 210px)}}
+.tabs{display:flex;gap:6px;margin:4px 0 12px}.tab{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:transparent;font-weight:600}.tab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.totbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.totbar h2{margin:0!important}
 #acct{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right));z-index:25}
 /* iframe tlačítka Google je světlý; bez tohoto by v tmavém režimu dostal neprůhledné bílé pozadí */
 #gbtn{color-scheme:light}
@@ -179,7 +183,7 @@ button[data-a="share"]:focus-visible{
 </head>
 <body>
 <main>
-<div class="topbar"><div id="acct"></div></div>
+<div class="topbar"><button class="btn" id="totbtn" data-a="tot-open" type="button" hidden>🏆 Celkové žebříčky</button><div id="acct"></div></div>
 <h1>IDOS<b>le</b></h1>
 <p class="sub" id="sub"></p>
 <section class="card"><div class="goal" id="goal"></div>
@@ -195,13 +199,14 @@ button[data-a="share"]:focus-visible{
 <div class="updated-stamp">Spoje naposledy aktualizovány: 29.11.2026</div>
 </main>
 <button class="privacy-link" id="pvlink" type="button">Ochrana soukromí</button>
+<div class="pv-back" id="tot" hidden><div class="pv" role="dialog" aria-modal="true" aria-labelledby="tott"><div class="totbar"><h2 id="tott">Celkové žebříčky</h2><button class="btn" data-a="tot-close" type="button" aria-label="Zavřít">✕</button></div><div id="totbody"></div></div></div>
 <div class="pv-back" id="pv" hidden><div class="pv" role="dialog" aria-modal="true" aria-labelledby="pvt">
 <h2 id="pvt">Ochrana soukromí</h2>
 <p>IDOSle je hra zdarma bez reklam. Ke hraní se nemusíš nikde přihlašovat. Přihlášení je potřeba jen k nahrání výsledku na žebříček a tady je přesně popsáno, co se při něm děje.</p>
 <p><b>Bez přihlášení</b> o tobě nesbíráme nic. Rozehraná trasa se ukládá jen v tvém prohlížeči a nikam se neodesílá. Hosting stránky (Vercel) si může standardně zaznamenávat technické údaje o návštěvě, např. IP adresu.</p>
 <p><b>Přihlášení přes Google</b> zajišťuje Google, takže nikdy nevidíme tvé heslo. Z účtu Google získáme a uložíme jen tvůj ověřený e-mail a interní identifikátor účtu. Jméno, fotku ani nic dalšího z účtu nečteme ani neukládáme.</p>
 <p><b>Proč e-mail?</b> Používáme ho výhradně k přiřazení tvého skóre k tvému účtu na žebříčku: aby měl každý hráč jeden výsledek za den, aby nešlo nahrát výsledek za někoho jiného a aby tě hra při dalším přihlášení poznala. E-mail nikomu neukazujeme, neposíláme na něj zprávy, nepředáváme ho dál a nepoužíváme ho k reklamě ani marketingu.</p>
-<p><b>Co vidí ostatní:</b> v žebříčku je jen tvé jméno ve hře a počet spojů. Po přihlášení se dohraný výsledek ve výchozím nastavení nahraje na žebříček automaticky (v menu účtu to jde vypnout). Jméno se ti při prvním přihlášení přidělí náhodně, můžeš si ho kdykoli změnit a s účtem Google nijak nesouvisí.</p>
+<p><b>Co vidí ostatní:</b> v denním žebříčku je jen tvé jméno ve hře, počet spojů a čas, v celkových žebříčcích tvé jméno ve hře, celkové body a počet odehraných her. Po přihlášení se dohraný výsledek ve výchozím nastavení nahraje na žebříček automaticky (v menu účtu to jde vypnout). Jméno se ti při prvním přihlášení přidělí náhodně, můžeš si ho kdykoli změnit a s účtem Google nijak nesouvisí.</p>
 <p><b>Co ukládáme na serveru:</b> e-mail, interní identifikátor účtu, jméno ve hře, nastavení mapy a automatického nahrávání, skóre účtu a počet odehraných her, datum vzniku účtu a pro každý den, který jsi nahrál, počet spojů. Trasa nahraného výsledku se neukládá, jen se při nahrání ověří. Po přihlášení se k účtu navíc průběžně ukládá rozehraná trasa dnešní hry, aby šlo pokračovat na jiném zařízení (po 3 dnech se maže). Výsledky v denních žebříčcích se po 90 dnech mažou, účet zůstává, dokud o jeho smazání nepožádáš. Odhlášením se účet nesmaže.</p>
 <p><b>Cookies a úložiště prohlížeče:</b> po přihlášení nastavíme jedinou technickou cookie, která tě drží přihlášeného (platí 30 dní a po odhlášení se smaže). V prohlížeči se dále ukládá rozehraná hra a to, že jsi toto upozornění zobrazil. Sledovací ani reklamní cookies nepoužíváme.</p>
 <p><b>Kdo s daty pracuje:</b> stránku hostuje Vercel, data žebříčku jsou v databázi Upstash a přihlášení zajišťuje Google.</p>
@@ -324,7 +329,7 @@ async function lbCredit(){
  return post(API+"/finish",{date:KEY,ver:DATA.ver,legs:legs.map(x=>[x.l,x.to])})}
 async function creditScore(){try{credit=await lbCredit();if(acct){acct.score=credit.total;acct.games=credit.games}}catch(e){credit={err:true}}renderAcct();render()}
 const creditLine=()=>{const n=legs.length;return`<p class="rules" style="margin:8px 0 0">${acct?(credit?(credit.err?"Body se nepodařilo započítat.":credit.added>0?`+${fmtP(credit.added)} b. do skóre účtu (celkem ${fmtP(credit.total)} b.)`:`Body za dnešek už máš započítané (celkem ${fmtP(credit.total)} b.)`):"Počítám body…"):LBON?`Po přihlášení by sis připsal ${fmtP(10/n)} b. do skóre účtu.`:""}</p>`};
-function renderAcct(){const a=$("acct");if(!a)return;
+function renderAcct(){const a=$("acct");if(!a)return;{const tb=$("totbtn");if(tb)tb.hidden=!LBON}
  if(!LBON){a.innerHTML="";return}
  if(acct){a.innerHTML=`<button class="btn chip" data-a="acct">👤 ${esc(acct.name)} ▾</button>${acctOpen?`<div class="amenu card"><div class="rules" style="margin-bottom:8px">Skóre účtu: <b>${fmtP(acct.score||0)}</b> b. · odehráno her: ${acct.games||0}</div><label class="rules">Jméno ve hře IDOSle</label><input id="un" maxlength="20" value="${esc(acct.name)}" autocomplete="off"><div class="row"><button class="btn p" data-a="rename">Uložit jméno</button><button class="btn" data-a="logout">Odhlásit se</button></div>${acctMsg?`<p class="rules ${acctMsg==="Uloženo."?"":"warn"}" style="margin:8px 0 0">${esc(acctMsg)}</p>`:""}<label class="opt" style="margin-top:10px"><input type="checkbox" id="autoup" ${acct.autoUpload!==false?"checked":""}><span>Automaticky nahrát na žebříček<small>po dohrání se výsledek sám zapíše do žebříčku (výchozí)</small></span></label><div class="mset"><div class="rules">Mapa po tahu</div>${[["line","Zobrazit linku","poloha i zoom se upraví, aby byla vidět celá linka"],["none","Žádný pohyb","zůstane zoom i poloha"],["last","Nejnovější přestup","zůstane zoom, mapa se vystředí na poslední přestup"]].map(([v,t,h])=>`<label class="opt"><input type="radio" name="mm" value="${v}" ${mapMode===v?"checked":""}><span>${t}${v==="line"?" (výchozí)":""}<small>${h}</small></span></label>`).join("")}</div><p class="rules" style="margin:8px 0 0;font-size:.75rem">Jméno se ukazuje v žebříčku a není spojené s tvým účtem Google. Rozehraná hra se ukládá k účtu, takže v ní můžeš pokračovat na jiném zařízení.</p></div>`:""}`}
  else if(DATA.demo&&!API)a.innerHTML=`<button class="btn" data-a="login-demo">Přihlásit se (ukázka)</button>`;
@@ -332,6 +337,24 @@ function renderAcct(){const a=$("acct");if(!a)return;
 async function onCred(resp){try{acct=(await post(API+"/auth",{credential:resp.credential})).user;creditReq=false;credit=null;autoUpTried=false;applyAcctMode();acctMsg="";upMsg="";renderAcct();await pullGame();if(done())loadBoard();else render()}catch(e){upMsg=e.message;renderAcct();render()}}
 function setModeLocal(m){mapMode=m;try{localStorage.setItem("idosle:mapmode",m)}catch(e){}
  if(m==="line")mv=null;else if(cv){const p=m==="last"?pj(cur()):null;mv={cx:p?p[0]:cv.cx,cy:p?p[1]:cv.cy,w:cv.w}}}
+// celkové žebříčky: celkové body a počet odehraných her (okno z tlačítka vlevo nahoře)
+let totTab="score",totData=null,totErr=false;
+async function totGet(){
+ if(DATA.demo&&!API){const rows=[["Jana",142.5,31],["Tomáš",118.3,44],["Petr",96,27],["Eva",71.4,19],["Honza",42.1,12],["Míša",35.7,25],["Adam",21,8]].map(([name,score,games])=>({name,score,games}));
+  if(acct)rows.push({name:acct.name,score:acct.score||0,games:acct.games||0,me:true});
+  const mk=k=>{const all=rows.slice().sort((a,b)=>b[k]-a[k]),i=all.findIndex(x=>x.me);return{total:all.length,top:all.slice(0,20).map(x=>({name:x.name,value:x[k],me:!!x.me})),me:i<0?null:{rank:i+1,value:all[i][k],name:all[i].name}}};
+  return{score:mk("score"),games:mk("games")}}
+ return jf(`${API}/totals`,{cache:"no-store"})}
+function totRender(){const b=$("totbody");if(!b)return;
+ const tabs=`<div class="tabs">${[["score","Celkové body"],["games","Odehráno her"]].map(([k,t])=>`<button class="tab${totTab===k?" on":""}" data-a="tot-tab" data-k="${k}" type="button">${t}</button>`).join("")}</div>`;
+ let body;
+ if(totErr)body=`<p class="rules">Žebříček se nepodařilo načíst.</p>`;
+ else if(!totData)body=`<p class="rules">Načítám…</p>`;
+ else{const d=totData[totTab],fv=v=>totTab==="score"?fmtP(v):String(v),row=(i,x,me)=>`<tr class="${me?"me":""}"><td>${i}.</td><td>${esc(x.name||"Anonym")}${me?" ← ty":""}</td><td>${fv(x.value)}</td></tr>`;
+  body=d.top.length?`<table class="med lbt"><tr><th>#</th><th>Jméno</th><th>${totTab==="score"?"Body":"Her"}</th></tr>${d.top.map((x,i)=>row(i+1,x,x.me)).join("")}${d.me&&d.me.rank>d.top.length?`<tr><td></td><td>…</td><td></td></tr>`+row(d.me.rank,d.me,true):""}</table><p class="rules" style="margin:8px 0 0">${d.total} ${d.total==1?"hráč":d.total>=2&&d.total<=4?"hráči":"hráčů"} celkem</p>`:`<p class="rules">Zatím tu nikdo není.</p>`}
+ b.innerHTML=tabs+body}
+async function totOpen(){$("tot").hidden=false;totData=null;totErr=false;totRender();try{totData=await totGet()}catch(e){totErr=true}totRender()}
+const totClose=()=>{$("tot").hidden=true};
 async function setAutoUpload(v){if(!acct)return;acct.autoUpload=v;if(v)autoUpTried=false;renderAcct();if(API){try{await post(API+"/me",{autoUpload:v})}catch(e){acctMsg=e.message;renderAcct()}}if(done())render()}
 async function setMapMode(m){if(!MODES.includes(m))return;setModeLocal(m);if(acct)acct.mapMode=m;renderAcct();drawMap();
  if(API&&acct){try{await post(API+"/me",{mapMode:m})}catch(e){acctMsg=e.message;renderAcct()}}}
@@ -485,6 +508,8 @@ function render(){
  }
 }
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="un")rename(e.target.value);if(e.key==="Escape"&&acctOpen){acctOpen=false;renderAcct()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("tot")&&!$("tot").hidden)totClose()});
+$("tot").addEventListener("click",e=>{if(e.target===$("tot"))totClose()});
 document.addEventListener("change",e=>{if(e.target&&e.target.name==="mm")setMapMode(e.target.value);if(e.target&&e.target.id==="autoup")setAutoUpload(e.target.checked)});
 document.addEventListener("click",e=>{
  if(acctOpen&&!(e.target.closest&&e.target.closest("#acct"))){acctOpen=false;acctMsg="";renderAcct()}   // klik kamkoliv mimo menu ho zavře
@@ -497,6 +522,9 @@ document.addEventListener("click",e=>{
  else if(b.dataset.a==="back"){pend=null;confirmT=false}
  else if(b.dataset.a==="zin"||b.dataset.a==="zout"){zoomAt(.5,.5,b.dataset.a==="zin"?.6:1/.6);return}
  else if(b.dataset.a==="zreset"){mv=null;drawMap();return}
+ else if(b.dataset.a==="tot-open"){totOpen();return}
+ else if(b.dataset.a==="tot-close"){totClose();return}
+ else if(b.dataset.a==="tot-tab"){totTab=b.dataset.k;totRender();return}
  else if(b.dataset.a==="upload"){if(!acct)upMsg=ERR.login;else{sendScore();return}}
  else if(b.dataset.a==="acct"){acctOpen=!acctOpen;acctMsg="";renderAcct();return}
  else if(b.dataset.a==="rename"){const i=$("un");rename(i?i.value:"");return}
