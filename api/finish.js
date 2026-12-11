@@ -1,4 +1,7 @@
-// POST /api/finish {date, ver, legs} – za dohranou denní hru připíše přihlášenému hráči body: 10 / n (n = počet spojů).
+// POST /api/finish {date, ver, legs, ms} – za dohranou denní hru připíše přihlášenému hráči body:
+//   10 × (o / n) × 1 / (1 + 0,2 · ln(1 + t / 60))      n = počet spojů, o = optimum (poměr nejvýš 1), t = čas hry v sekundách
+// Optimální trasa je 10 b. jen při nulovém čase; čas ubývá logaritmicky (1 min ×0,88, 5 min ×0,74, 30 min ×0,59, 1 h ×0,55).
+// Čas měří stránka (kontroluje se jen věrohodnost jako u žebříčku); bez času se počítá nejhorší možný (3 dny).
 // Trasu ověří stejně jako žebříček a za každý den se body připíšou nejvýš jednou (idempotentní, lze volat opakovaně).
 // Body se ukládají v setinách (celé číslo), aby se při sčítání nehromadily chyby zaokrouhlení.
 const L = require("./_lib");
@@ -14,7 +17,10 @@ module.exports = async (req, res) => {
   const p = pz[date]; if (!p) return res.status(404).json({ error: "no-puzzle" });
   if (!L.validate(g, p[0], p[1], b.legs)) return res.status(400).json({ error: "invalid" });
   const n = b.legs.length; if (n > 999) return res.status(400).json({ error: "invalid" });
-  const pts = Math.round(1000 / n);                                   // 10 / n v setinách
+  let ms = Number(b.ms); ms = Number.isFinite(ms) ? Math.round(Math.min(Math.max(ms, 0), L.MAXMS)) : L.MAXMS;
+  if (ms < L.MAXMS && ms < n * 250) return res.status(400).json({ error: "invalid" });   // rychleji než 0,25 s na spoj nejde
+  const o = p[2] || n, ratio = Math.min(1, o / n), tf = 1 / (1 + 0.2 * Math.log(1 + ms / 60000));
+  const pts = Math.round(1000 * ratio * tf);                          // body v setinách
   try {
     if (!(await L.getUser(sub))) return res.status(401).json({ error: "login" });
     const [first] = await L.redis([["SET", `fin:${sub}:${date}`, String(pts), "NX", "EX", "7776000"]]);
@@ -22,6 +28,6 @@ module.exports = async (req, res) => {
     const u = await L.getUser(sub);
     // celkové žebříčky (api/totals.js): vždy se zapíše aktuální součet, takže se doplní i hráči s body z doby před žebříčky
     await L.redis([["ZADD", "rank:score", String(Math.round(u.score * 100)), sub], ["ZADD", "rank:games", String(u.games), sub]]);
-    res.status(200).json({ ok: true, added: first ? pts / 100 : 0, already: !first, points: pts / 100, total: u.score, games: u.games });
+    res.status(200).json({ ok: true, added: first ? pts / 100 : 0, already: !first, points: pts / 100, parts: { o, n, tf }, total: u.score, games: u.games });
   } catch (e) { res.status(503).json({ error: "storage" }); }
 };

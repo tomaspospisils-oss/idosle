@@ -77,7 +77,7 @@
  "2026-12-13": [
   "Čenkov",
   "Střemy,Jenichov",
-  6
+  5
  ],
  "2026-12-14": [
   "Podveky,Ježovice",
@@ -182,7 +182,7 @@
  "2027-01-03": [
   "Sudoměř u Ml.Boleslavi",
   "Bertramka",
-  5
+  4
  ],
  "2027-01-04": [
   "Litoměřice,Pokratická",
@@ -268,5 +268,50 @@
   "Rostoklaty (26 km V od Prahy)",
   "Benešov,MŠ Úsměv",
   5
+ ],
+ "2027-01-21": [
+  "Kryry,Strojetice",
+  "Měchenická",
+  4
+ ],
+ "2027-01-22": [
+  "Mladé Buky,žel.zast.",
+  "Štěpánská",
+  3
+ ],
+ "2027-01-23": [
+  "Hovorčovice (13 km SV od Prahy)'",
+  "Bystřice,Drachkov",
+  4
+ ],
+ "2027-01-24": [
+  "Kralupy n.Vlt.,obchodní centrum",
+  "Drobovice,rozc.",
+  5
+ ],
+ "2027-01-25": [
+  "Mořina",
+  "Rosovice,Holšiny",
+  3
+ ],
+ "2027-01-26": [
+  "Čečelice",
+  "Do Rybníčků",
+  3
+ ],
+ "2027-01-27": [
+  "Šedivého",
+  "Samšina,Drštěkryje",
+  4
+ ],
+ "2027-01-28": [
+  "Mělník,poliklinika",
+  "Roztoky u Prahy",
+  3
+ ],
+ "2027-01-29": [
+  "Měšice u Prahy",
+  "Břevnovská",
+  4
  ]
 }

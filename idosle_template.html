@@ -322,13 +322,17 @@ function loadGSI(){if(!clientId||document.getElementById("gsi"))return;const s=d
 const isDark=()=>{const t=document.documentElement&&document.documentElement.getAttribute("data-theme");return t==="dark"||(t!=="light"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: dark)").matches)};
 function drawG(){const g=$("gbtn");if(g&&gsiReady&&window.google)google.accounts.id.renderButton(g,{theme:isDark()?"filled_black":"outline",size:"medium",text:"signin",locale:"cs"})}
 try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{if(!acct)drawG()})}catch(e){}
-// skóre účtu: za každou dohranou denní hru se přičte 10 / n bodů (n = počet spojů); server to ověří a připíše nejvýš jednou za den
+// skóre účtu: za každou dohranou denní hru se přičte 10 × (o / n) × 1 / (1 + 0,2 · ln(1 + t / 60)) bodů (n = počet spojů, o = optimum, t = čas v sekundách);
+// server to ověří a připíše nejvýš jednou za den. Bez času se počítá nejhorší možný (3 dny), stejně jako na serveru.
+const timeFactor=ms=>1/(1+0.2*Math.log(1+(ms==null?2592e5:Math.min(Math.max(ms,0),2592e5))/6e4));
+const partsFor=n=>{const o=final||n;return{o,n,tf:timeFactor(elapsed())}};
+const pointsFor=n=>{const p=partsFor(n);return 10*Math.min(1,p.o/p.n)*p.tf};
 const fmtP=x=>Number(x).toLocaleString("cs-CZ",{minimumFractionDigits:2,maximumFractionDigits:2});
 async function lbCredit(){
- if(DATA.demo&&!API){const pts=Math.round(1000/legs.length)/100,first=!mock.cred;mock.cred=true;if(first){acct.score=(acct.score||0)+pts;acct.games=(acct.games||0)+1}return{added:first?pts:0,already:!first,total:acct.score||0,games:acct.games||0}}
- return post(API+"/finish",{date:KEY,ver:DATA.ver,legs:legs.map(x=>[x.l,x.to])})}
+ if(DATA.demo&&!API){const pts=Math.round(100*pointsFor(legs.length))/100,first=!mock.cred;mock.cred=true;if(first){acct.score=(acct.score||0)+pts;acct.games=(acct.games||0)+1}return{added:first?pts:0,already:!first,parts:partsFor(legs.length),total:acct.score||0,games:acct.games||0}}
+ return post(API+"/finish",{date:KEY,ver:DATA.ver,legs:legs.map(x=>[x.l,x.to]),ms:elapsed()})}
 async function creditScore(){try{credit=await lbCredit();if(acct){acct.score=credit.total;acct.games=credit.games}}catch(e){credit={err:true}}renderAcct();render()}
-const creditLine=()=>{const n=legs.length;return`<p class="rules" style="margin:8px 0 0">${acct?(credit?(credit.err?"Body se nepodařilo započítat.":credit.added>0?`+${fmtP(credit.added)} b. do skóre účtu (celkem ${fmtP(credit.total)} b.)`:`Body za dnešek už máš započítané (celkem ${fmtP(credit.total)} b.)`):"Počítám body…"):LBON?`Po přihlášení by sis připsal ${fmtP(10/n)} b. do skóre účtu.`:""}</p>`};
+const creditLine=()=>{const n=legs.length;return`<p class="rules" style="margin:8px 0 0">${acct?(credit?(credit.err?"Body se nepodařilo započítat.":credit.added>0?`+${fmtP(credit.added)} b. do skóre účtu (celkem ${fmtP(credit.total)} b.)${credit.parts?`<br><small>10 × ${credit.parts.o}/${credit.parts.n} (optimum ku spojům) × ${credit.parts.tf.toLocaleString("cs-CZ",{minimumFractionDigits:2,maximumFractionDigits:2})} (čas)</small>`:""}`:`Body za dnešek už máš započítané (celkem ${fmtP(credit.total)} b.)`):"Počítám body…"):LBON?`Po přihlášení by sis připsal ${fmtP(pointsFor(n))} b. do skóre účtu.`:""}</p>`};
 function renderAcct(){const a=$("acct");if(!a)return;{const tb=$("totbtn");if(tb)tb.hidden=!LBON}
  if(!LBON){a.innerHTML="";return}
  if(acct){a.innerHTML=`<button class="btn chip" data-a="acct">👤 ${esc(acct.name)} ▾</button>${acctOpen?`<div class="amenu card"><div class="rules" style="margin-bottom:8px">Skóre účtu: <b>${fmtP(acct.score||0)}</b> b. · odehráno her: ${acct.games||0}</div><label class="rules">Jméno ve hře IDOSle</label><input id="un" maxlength="20" value="${esc(acct.name)}" autocomplete="off"><div class="row"><button class="btn p" data-a="rename">Uložit jméno</button><button class="btn" data-a="logout">Odhlásit se</button></div>${acctMsg?`<p class="rules ${acctMsg==="Uloženo."?"":"warn"}" style="margin:8px 0 0">${esc(acctMsg)}</p>`:""}<label class="opt" style="margin-top:10px"><input type="checkbox" id="autoup" ${acct.autoUpload!==false?"checked":""}><span>Automaticky nahrát na žebříček<small>po dohrání se výsledek sám zapíše do žebříčku (výchozí)</small></span></label><div class="mset"><div class="rules">Mapa po tahu</div>${[["line","Zobrazit linku","poloha i zoom se upraví, aby byla vidět celá linka"],["none","Žádný pohyb","zůstane zoom i poloha"],["last","Nejnovější přestup","zůstane zoom, mapa se vystředí na poslední přestup"]].map(([v,t,h])=>`<label class="opt"><input type="radio" name="mm" value="${v}" ${mapMode===v?"checked":""}><span>${t}${v==="line"?" (výchozí)":""}<small>${h}</small></span></label>`).join("")}</div><p class="rules" style="margin:8px 0 0;font-size:.75rem">Jméno se ukazuje v žebříčku a není spojené s tvým účtem Google. Rozehraná hra se ukládá k účtu, takže v ní můžeš pokračovat na jiném zařízení.</p></div>`:""}`}
@@ -530,7 +534,7 @@ document.addEventListener("click",e=>{
  else if(b.dataset.a==="rename"){const i=$("un");rename(i?i.value:"");return}
  else if(b.dataset.a==="logout"){logout();return}
  else if(b.dataset.a==="login-demo"){acct={name:"Hráč-4821",score:12.4,games:3,autoUpload:true};renderAcct();if(done())loadBoard();return}
- else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů (optimum: ${final})${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
+ else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů ${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
   const toast=$("copy-toast");
   const showToast=()=>{toast.classList.add("show");clearTimeout(window.copyToastTimer);window.copyToastTimer=setTimeout(()=>toast.classList.remove("show"),2600)};
   if(navigator.clipboard&&navigator.clipboard.writeText){
