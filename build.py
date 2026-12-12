@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """IDOSle builder: GTFS (PID) -> index.html s vloženými daty.
 Použití:  python3 build.py cesta/k/GTFS [--types 0,1,2,3] [--zone-regions 1,2] [--night] [--contact kontakt] [--server] [--merge-dist 500] [--days 30] [--puzzles puzzles.json] [--updated 23.11.2026] [-o index.html]
-          python3 build.py --demo          (malá ukázková síť)"""
+          python3 build.py --demo          (malá ukázková síť)
+GTFS bez route_stops.txt (např. celá ČR): posloupnosti zastávek se odvodí z trips.txt + stop_times.txt (ty být MUSÍ).
+  Doplňující volby: --date RRRR-MM-DD (jen jízdy platné v ten den), --bbox lat1,lon1,lat2,lon2 (jen zastávky v obdélníku),
+  --agency ID[,ID] (jen dopravci), --group route_id|short_name (výchozí route_id; PID má short_name).
+  Celá ČR je pro hru obvykle příliš velká, doporučuje se omezit ji přes --bbox, --agency nebo --date."""
 import csv, json, sys, os, argparse, zipfile, io, zlib, random, datetime
 from collections import deque
 sys.setrecursionlimit(10000)
@@ -15,6 +19,68 @@ def rd(src, name):
     else:
         f = open(os.path.join(src, name), encoding="utf-8-sig", newline="")
     return csv.DictReader(f)
+
+def has(src, name):
+    if os.path.isfile(src) and zipfile.is_zipfile(src): return any(x.endswith(name) for x in zipfile.ZipFile(src).namelist())
+    return os.path.exists(os.path.join(src, name))
+
+def norm_type(t):
+    """Rozšířené typy GTFS (např. 100 = železnice, 700 = autobus, 900 = tramvaj) převede na základní (2, 3, 0 ...)."""
+    if t in (0, 1, 2, 3, 4, 5, 6, 7, 11, 12): return t
+    if 100 <= t < 200: return 2
+    if 200 <= t < 300 or 700 <= t < 800: return 3
+    if 800 <= t < 900: return 11
+    if 900 <= t < 1000: return 0
+    if 400 <= t < 500: return 1
+    if 1000 <= t < 1100: return 4
+    return t
+
+def active_services(src, date):
+    """service_id platná v daný den (calendar.txt + výjimky z calendar_dates.txt); date = RRRR-MM-DD."""
+    d = date.replace("-", ""); wd = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"][datetime.date.fromisoformat(date).weekday()]
+    act = set()
+    if has(src, "calendar.txt"):
+        for r in rd(src, "calendar.txt"):
+            if r["start_date"] <= d <= r["end_date"] and r.get(wd) == "1": act.add(r["service_id"])
+    if has(src, "calendar_dates.txt"):
+        for r in rd(src, "calendar_dates.txt"):
+            if r["date"] == d: (act.add if r["exception_type"] == "1" else act.discard)(r["service_id"])
+    return act
+
+def is_subseq(p, q):
+    it = iter(q); return all(x in it for x in p)
+
+def patterns_from_stop_times(src, trip_route, top=8):
+    """Bez route_stops.txt: z trips.txt a stop_times.txt zjistí, jakými posloupnostmi zastávek linka jezdí.
+    Pro každou linku (route_id) se vezme nejčastějších `top` posloupností a ty, které jsou jen částí jiné (odbočky, zkrácené jízdy), se zahodí.
+    Vrací {route_id: [[stop_id, ...], ...]}. stop_times.txt se čte po proudech (bez načtení celého souboru do paměti), pokud jsou jízdy v souboru pohromadě."""
+    cnt = {}
+    def add(trip, rows):
+        rows.sort(); k = (trip_route[trip], tuple(s for _, s in rows)); cnt[k] = cnt.get(k, 0) + 1
+    cur, buf, finished, ok = None, [], set(), True
+    for r in rd(src, "stop_times.txt"):
+        t = r["trip_id"]
+        if t != cur:
+            if cur in trip_route and buf: add(cur, buf)
+            if cur is not None: finished.add(cur)
+            if t in finished: ok = False; break    # jízdy nejsou pohromadě -> načíst vše najednou
+            cur, buf = t, []
+        if t in trip_route: buf.append((int(r["stop_sequence"]), r["stop_id"]))
+    else:
+        if cur in trip_route and buf: add(cur, buf)
+    if not ok:
+        print("stop_times.txt není seřazený podle jízd, načítám celý do paměti ...")
+        cnt, by = {}, {}
+        for r in rd(src, "stop_times.txt"):
+            if r["trip_id"] in trip_route: by.setdefault(r["trip_id"], []).append((int(r["stop_sequence"]), r["stop_id"]))
+        for t, rows in by.items(): add(t, rows)
+    per = {}
+    for (rid, seq), c in cnt.items(): per.setdefault(rid, []).append((c, seq))
+    out = {}
+    for rid, lst in per.items():
+        lst = [s for _, s in sorted(lst, key=lambda x: (-x[0], x[1]))[:top]]
+        out[rid] = [list(p) for i, p in enumerate(lst) if not any(j != i and len(q) >= len(p) and (len(q) > len(p) or j < i) and is_subseq(p, q) for j, q in enumerate(lst))]
+    return out
 
 def cluster_stops(names, ll, node, dist):
     """sid -> zobrazený název. Nástupiště se stejným názvem se slučují do jedné zastávky, jen když jsou blízko
@@ -55,7 +121,7 @@ def cluster_stops(names, ll, node, dist):
     if many: print(f"stejnojmenné zastávky rozlišeny: {many} názvů (sloučení do {dist:g} m)")
     return disp
 
-def from_gtfs(src, types, regions=None, night=False, merge_dist=500):
+def from_gtfs(src, types, regions=None, night=False, merge_dist=500, bbox=None, agencies=None, date=None, group=None):
     # night: vyřadí linky, které mají v routes.txt is_night = 1
     names, reg, ll, node = {}, {}, {}, {}
     for r in rd(src, "stops.txt"):
@@ -66,11 +132,29 @@ def from_gtfs(src, types, regions=None, night=False, merge_dist=500):
     disp = cluster_stops(names, ll, node, merge_dist)
     print("zone_region_type ve stops.txt:", dict(Counter(reg.values())))
     # regions=None -> bez filtru; jinak jen zastávky s danou hodnotou (neznámé stop_id se vyřadí)
-    keep = lambda sid: regions is None or reg.get(sid) in regions
+    def keep(sid):
+        if regions is not None and reg.get(sid) not in regions: return False
+        if bbox is not None:                                   # jen zastávky uvnitř obdélníku (lat1, lon1, lat2, lon2)
+            p = ll.get(sid)
+            if p is None or not (bbox[0] <= p[0] <= bbox[2] and bbox[1] <= p[1] <= bbox[3]): return False
+        return True
     routes = {r["route_id"]: r for r in rd(src, "routes.txt")}
+    def route_ok(ro):
+        return ro is not None and norm_type(int(ro["route_type"])) in types and (agencies is None or ro.get("agency_id") in agencies)
     seqs = {}
-    for r in rd(src, "route_stops.txt"):
-        seqs.setdefault((r["route_id"], r["direction_id"]), []).append((int(r["stop_sequence"]), r["stop_id"]))
+    from_rs = has(src, "route_stops.txt")
+    if from_rs:   # PID: hotové posloupnosti zastávek jednotlivých linek a směrů
+        for r in rd(src, "route_stops.txt"):
+            seqs.setdefault((r["route_id"], r["direction_id"]), []).append((int(r["stop_sequence"]), r["stop_id"]))
+    else:         # obecné GTFS (např. celá ČR): posloupnosti se odvodí z jízd (trips.txt + stop_times.txt)
+        if not has(src, "stop_times.txt"): sys.exit("V GTFS chybí route_stops.txt i stop_times.txt – bez nich se nedá zjistit, které zastávky linka obsluhuje.")
+        svc = active_services(src, date) if date else None
+        if date: print(f"--date {date}: platných služeb {len(svc)}")
+        trip_route = {r["trip_id"]: r["route_id"] for r in rd(src, "trips.txt") if route_ok(routes.get(r["route_id"])) and (svc is None or r["service_id"] in svc)}
+        print(f"jízd k načtení: {len(trip_route)}")
+        for rid, pats in patterns_from_stop_times(src, trip_route).items():
+            for k, p in enumerate(pats): seqs[(rid, str(k))] = list(enumerate(p))
+    group = group or ("short_name" if from_rs else "route_id")
     stops, sidx, lines, acc = [], {}, {}, {}
     if night and routes and "is_night" not in next(iter(routes.values())):
         sys.exit("--night: routes.txt nemá sloupec is_night")
@@ -82,17 +166,23 @@ def from_gtfs(src, types, regions=None, night=False, merge_dist=500):
         return sidx[n]
     for (rid, _d), v in sorted(seqs.items()):
         ro = routes.get(rid)
-        if not ro or int(ro["route_type"]) not in types: continue
+        if not route_ok(ro): continue
         if night and (ro.get("is_night") or "").strip() == "1":
             dropped.add(ro["route_short_name"]); continue
         seq = [si(s) for _, s in sorted(v) if keep(s)]
         seq = [x for i, x in enumerate(seq) if i == 0 or x != seq[i-1]]
         if len(seq) < 2: continue
-        key = (ro["route_short_name"], ro["route_type"])
-        col = "#" + ro["route_color"] if ro.get("route_color") else TYPE_COLOR.get(int(ro["route_type"]), "#555")
-        l = lines.setdefault(key, {"n": ro["route_short_name"], "c": col, "t": int(ro["route_type"]), "d": []})
+        rt = norm_type(int(ro["route_type"])); nm = (ro.get("route_short_name") or ro.get("route_long_name") or rid).strip()
+        key = (nm, rt) if group == "short_name" else (rid,)
+        col = "#" + ro["route_color"] if ro.get("route_color") else TYPE_COLOR.get(rt, "#555")
+        l = lines.setdefault(key, {"n": nm, "c": col, "t": rt, "d": []})
         if seq not in l["d"]: l["d"].append(seq)
     if night: print(f"--night: vyřazeno nočních linek: {len(dropped)}")
+    # název + typ musí být u každé linky jedinečný (kvůli ukládání rozehrané hry); při shodě se k názvu přidá dodatek
+    seen = {}
+    for l in lines.values():
+        k = (l["n"], l["t"]); seen[k] = seen.get(k, 0) + 1
+        if seen[k] > 1: l["n"] = f"{l['n']} ({seen[k]})"
     # souřadnice zastávky = průměr souřadnic všech jejích nástupišť (stejný název)
     xy = [[round(sum(p[0] for p in acc[n]) / len(acc[n]), 5), round(sum(p[1] for p in acc[n]) / len(acc[n]), 5)] if n in acc else None for n in stops]
     return {"stops": stops, "xy": xy, "lines": list(lines.values())}
@@ -228,6 +318,10 @@ if __name__ == "__main__":
     p.add_argument("--server", action="store_true", help="ostrý provoz: zadání se do stránky NEvkládá, stránka si dnešní zadání bere ze serveru (api/puzzle.js, datum podle serveru)")
     p.add_argument("--days", type=int, default=30, help="na kolik dní dopředu zadání připnout (výchozí 30)")
     p.add_argument("--merge-dist", type=float, default=500, help="do jaké vzdálenosti (m) se stejnojmenná nástupiště slučují do jedné zastávky (výchozí 500)")
+    p.add_argument("--bbox", default=None, help="jen zastávky v obdélníku: lat1,lon1,lat2,lon2 (např. pro jeden kraj)")
+    p.add_argument("--agency", default=None, help="jen linky těchto dopravců (agency_id oddělená čárkou)")
+    p.add_argument("--date", default=None, help="jen jízdy platné v daný den RRRR-MM-DD (pro GTFS bez route_stops.txt)")
+    p.add_argument("--group", choices=["short_name", "route_id"], default=None, help="slučování linek: podle čísla linky (PID) nebo route_id (celé GTFS)")
     p.add_argument("--types", default="0,1,2,3")
     p.add_argument("--zone-regions", default=None, help="hodnoty zone_region_type ke ponechání, např. 1 nebo 1,2"); p.add_argument("-o", default=None, help="výstup (výchozí index.html, s --server public/index.html)")
     a = p.parse_args()
@@ -235,7 +329,7 @@ if __name__ == "__main__":
     a.o = a.o or os.path.join(HERE, "public", "index.html") if a.server else (a.o or "index.html")
     a.puzzles = a.puzzles or os.path.join(HERE, "data" if a.server else "", "puzzles.json")
     for f in (a.o, a.puzzles): os.makedirs(os.path.dirname(os.path.abspath(f)), exist_ok=True)
-    data = demo() if a.demo else from_gtfs(a.src, {int(x) for x in a.types.split(",")}, {x.strip() for x in a.zone_regions.split(",")} if a.zone_regions else None, a.night, a.merge_dist)
+    data = demo() if a.demo else from_gtfs(a.src, {int(x) for x in a.types.split(",")}, {x.strip() for x in a.zone_regions.split(",")} if a.zone_regions else None, a.night, a.merge_dist, tuple(float(x) for x in a.bbox.split(",")) if a.bbox else None, {x.strip() for x in a.agency.split(",")} if a.agency else None, a.date, a.group)
     import hashlib   # verze dat: stránka ji posílá s výsledkem, server odmítne výsledek z jiné verze dat
     data["ver"] = hashlib.sha1(json.dumps([data["stops"], [[l["n"], l["t"], l["d"]] for l in data["lines"]]], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:10]
     if a.contact: data["contact"] = a.contact
