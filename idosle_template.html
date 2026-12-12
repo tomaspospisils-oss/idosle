@@ -434,9 +434,15 @@ const done=()=>legs.length>0&&cur()===P.b;
 const XY=DATA.xy;let K=1;
 if(XY){let a=0,n=0;XY.forEach(c=>{if(c){a+=c[0];n++}});K=Math.cos(a/Math.max(n,1)*Math.PI/180)}
 const pj=i=>{const c=XY[i];return c?[c[1]*K*1000,-c[0]*1000]:null},fx=v=>v.toFixed(2);
-const pts=ps=>ps.map(pj).filter(Boolean).map(p=>fx(p[0])+","+fx(p[1])).join(" ");
-const BG=XY?L.map(l=>l.d.map(q=>{const p=q.map(pj).filter(Boolean);return p.length>1?"M"+p.map(a=>fx(a[0])+" "+fx(a[1])).join("L"):""}).join("")).join(""):"";
-function seg(l,f,t){let b=null;for(const q of L[l].d){const i=q.indexOf(f);if(i<0)continue;const j=q.indexOf(t,i+1);if(j>0&&(!b||j-i<b.length-1))b=q.slice(i,j+1)}return b||[f,t]}
+const pts=ps=>ps.map(p=>fx(p[0])+","+fx(p[1])).join(" ");   // ps = body [x, y]
+function decPoly(s){const o=[];let i=0,la=0,lo=0;while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;o.push([la/1e5,lo/1e5])}return o}
+// tvary tras (shapes.txt): sh[posloupnost] = {p: kódovaná lomená čára, i: pozice jednotlivých zastávek v ní}; bez nich se kreslí přímky mezi zastávkami
+const SHC=new Map();
+function shp(l,qi){const e=L[l].sh&&L[l].sh[qi];if(!e)return null;const k=l+"."+qi;let v=SHC.get(k);if(!v){v=decPoly(e.p).map(c=>[c[1]*K*1000,-c[0]*1000]);SHC.set(k,v)}return v}
+function runPts(l,qi,a,b){const e=L[l].sh&&L[l].sh[qi];if(e)return shp(l,qi).slice(e.i[a],e.i[b]+1);return L[l].d[qi].slice(a,b+1).map(pj).filter(Boolean)}
+const BG=XY?L.map((l,li)=>l.d.map((q,qi)=>{let p=shp(li,qi)||q.map(pj).filter(Boolean);if(p.length>150)p=p.filter((_,i)=>i%2===0||i===p.length-1);return p.length>1?"M"+p.map(a=>fx(a[0])+" "+fx(a[1])).join("L"):""}).join("")).join(""):"";
+function seg(l,f,t){let b=null;L[l].d.forEach((q,qi)=>{const i=q.indexOf(f);if(i<0)return;const j=q.indexOf(t,i+1);if(j>0&&(!b||j-i<b.j-b.i))b={qi,i,j}});return b}
+const legPts=(l,f,t)=>{const s=seg(l,f,t);return s?runPts(l,s.qi,s.i,s.j):[pj(f),pj(t)].filter(Boolean)};   // trasa spoje po tvaru tratě
 let mv=null,lastKey="",lastN=-1,cv=null,raf=0;
 // nastavení mapy po tahu: line = celá linka (výchozí), none = žádný pohyb, last = střed na nejnovější přestup se stejným zoomem
 const MODES=["line","none","last"];
@@ -469,10 +475,10 @@ if(XY)(function(){const el=$("map"),T=new Map();let down=null;
  el.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")hideTip()})})();
 function drawMap(){
  if(!XY){$("mapcard").hidden=true;return}
- const c=cur(),lg=legs.map((x,i)=>({l:x.l,ps:seg(x.l,i?legs[i-1].to:P.a,x.to)}));
+ const c=cur(),lg=legs.map((x,i)=>({l:x.l,ps:legPts(x.l,i?legs[i-1].to:P.a,x.to)}));
  let pv=[],ex=[];
- if(pend!==null&&!done()){pv=L[pend].d.map(q=>{const i=q.indexOf(c);return i<0?null:q.slice(i)}).filter(Boolean);const V=visited();ex=reach[pend].get(c).filter(t=>!V.has(t))}
- const xs=[],ys=[];[P.a,P.b,...lg.flatMap(g=>g.ps),...pv.flat()].forEach(i=>{const p=pj(i);if(p){xs.push(p[0]);ys.push(p[1])}});
+ if(pend!==null&&!done()){pv=L[pend].d.map((q,qi)=>{const i=q.indexOf(c);return i<0||i>=q.length-1?null:runPts(pend,qi,i,q.length-1)}).filter(Boolean);const V=visited();ex=reach[pend].get(c).filter(t=>!V.has(t))}
+ const xs=[],ys=[];[pj(P.a),pj(P.b),...lg.flatMap(g=>g.ps),...pv.flat()].forEach(p=>{if(p){xs.push(p[0]);ys.push(p[1])}});
  if(!xs.length){$("mapcard").hidden=true;return}
  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);let cx=(x0+x1)/2,cy=(y0+y1)/2;
  let w=Math.max(x1-x0,3)*1.25,h=Math.max(y1-y0,2.25)*1.25;if(w/h<4/3)w=h*4/3;else h=w*3/4;
@@ -561,7 +567,7 @@ document.addEventListener("click",e=>{
  else if(b.dataset.a==="rename"){const i=$("un");rename(i?i.value:"");return}
  else if(b.dataset.a==="logout"){logout();return}
  else if(b.dataset.a==="login-demo"){acct={name:"Hráč-4821",score:12.4,games:3,autoUpload:true};renderAcct();if(done())loadBoard();return}
- else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů ${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
+ else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů (optimum: ${final})${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
   const toast=$("copy-toast");
   const showToast=()=>{toast.classList.add("show");clearTimeout(window.copyToastTimer);window.copyToastTimer=setTimeout(()=>toast.classList.remove("show"),2600)};
   if(navigator.clipboard&&navigator.clipboard.writeText){
