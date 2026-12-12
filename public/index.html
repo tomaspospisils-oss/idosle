@@ -28,6 +28,7 @@ h2{font-size:.8rem;margin:0 0 8px;color:var(--mut);text-transform:uppercase;lett
 .grid{display:flex;flex-wrap:wrap;gap:8px}
 button{font:inherit;color:inherit;cursor:pointer}
 .lb{border:2px solid transparent;border-radius:10px;padding:6px 14px;font-weight:700;font-size:1.05rem}
+.lb.sel{outline:3px solid var(--ink);outline-offset:2px}.grid.has .lb:not(.sel){opacity:.5}
 .lb:hover{filter:brightness(1.1)}
 .stops{
   max-height:46vh;
@@ -83,6 +84,10 @@ input{width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;margin-bott
 .lbform{margin-top:12px;text-align:left}.lbform .row{justify-content:center}
 .lbt td:first-child,.lbt th:first-child{width:2.6em;color:var(--mut)}.lbt td:nth-child(2),.lbt th:nth-child(2){text-align:left}
 .topbar{min-height:44px}
+#trainbtn{position:absolute;top:calc(54px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right));z-index:24}#trainbtn:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:520px){.topbar{min-height:92px}}
+.trrow{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line)}.trrow span{color:var(--mut);font-size:.82rem}
+#trlist{max-height:46vh;overflow-y:auto;margin-top:8px}
 /* přihlášení: úplně vpravo nahoře jako štítek aktualizace, ale na rozdíl od něj se stránkou posouvá */
 #totbtn{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left));z-index:25}
 @media (max-width:480px){#acct .chip{max-width:calc(100vw - 210px)}}
@@ -183,7 +188,7 @@ button[data-a="share"]:focus-visible{
 </head>
 <body>
 <main>
-<div class="topbar"><button class="btn" id="totbtn" data-a="tot-open" type="button" hidden>🏆 Celkové žebříčky</button><div id="acct"></div></div>
+<div class="topbar"><button class="btn" id="totbtn" data-a="tot-open" type="button" hidden>🏆 Celkové žebříčky</button><div id="acct"></div><button class="btn" id="trainbtn" data-a="trn-open" type="button" hidden>🚆 Tahák na vlaky</button></div>
 <h1>IDOS<b>le</b></h1>
 <p class="sub" id="sub"></p>
 <section class="card"><div class="goal" id="goal"></div>
@@ -200,6 +205,7 @@ button[data-a="share"]:focus-visible{
 </main>
 <button class="privacy-link" id="pvlink" type="button">Ochrana soukromí</button>
 <div class="pv-back" id="tot" hidden><div class="pv" role="dialog" aria-modal="true" aria-labelledby="tott"><div class="totbar"><h2 id="tott">Celkové žebříčky</h2><button class="btn" data-a="tot-close" type="button" aria-label="Zavřít">✕</button></div><div id="totbody"></div></div></div>
+<div class="pv-back" id="trn" hidden><div class="pv" role="dialog" aria-modal="true" aria-labelledby="trnt"><div class="totbar"><h2 id="trnt">Tahák na vlaky</h2><button class="btn" data-a="trn-close" type="button" aria-label="Zavřít">✕</button></div><div id="trnbody"></div></div></div>
 <div class="pv-back" id="pv" hidden><div class="pv" role="dialog" aria-modal="true" aria-labelledby="pvt">
 <h2 id="pvt">Ochrana soukromí</h2>
 <p>IDOSle je hra zdarma bez reklam. Ke hraní se nemusíš nikde přihlašovat. Přihlášení je potřeba jen k nahrání výsledku na žebříček a tady je přesně popsáno, co se při něm děje.</p>
@@ -333,6 +339,21 @@ async function lbCredit(){
  return post(API+"/finish",{date:KEY,ver:DATA.ver,legs:legs.map(x=>[x.l,x.to]),ms:elapsed()})}
 async function creditScore(){try{credit=await lbCredit();if(acct){acct.score=credit.total;acct.games=credit.games}}catch(e){credit={err:true}}renderAcct();render()}
 const creditLine=()=>{const n=legs.length;return`<p class="rules" style="margin:8px 0 0">${acct?(credit?(credit.err?"Body se nepodařilo započítat.":credit.added>0?`+${fmtP(credit.added)} b. do skóre účtu (celkem ${fmtP(credit.total)} b.)${credit.parts?`<br><small>10 × ${credit.parts.o}/${credit.parts.n} (optimum ku spojům) × ${credit.parts.tf.toLocaleString("cs-CZ",{minimumFractionDigits:2,maximumFractionDigits:2})} (čas)</small>`:""}`:`Body za dnešek už máš započítané (celkem ${fmtP(credit.total)} b.)`):"Počítám body…"):LBON?`Po přihlášení by sis připsal ${fmtP(pointsFor(n))} b. do skóre účtu.`:""}</p>`};
+// Tahák na vlaky: zastávky, kde staví vlak i autobus pod stejným názvem (jen tam se v hře dá mezi nimi přestoupit)
+let trainList=null;
+function trainStops(){if(trainList)return trainList;const sl=S.map(()=>[]);
+ L.forEach((l,i)=>{const seen=new Set();for(const q of l.d)for(const x of q)seen.add(x);seen.forEach(x=>sl[x].push(i))});
+ trainList=[];sl.forEach((ls,x)=>{const tr=ls.filter(i=>L[i].t===2),bs=ls.filter(i=>L[i].t===3||L[i].t===11);if(tr.length&&bs.length)trainList.push({x,tr,bs})});
+ return trainList.sort((a,b)=>S[a.x].localeCompare(S[b.x],"cs"))}
+const gameOn=()=>!done()&&((typeof t0!=="undefined"&&t0!==null)||legs.length>0||pend!==null);   // hra běží = od prvního výběru linky do dohrání
+function trainSync(){const b=$("trainbtn");if(!b)return;b.hidden=!L.some(l=>l.t===2);const lock=gameOn();b.disabled=lock;b.title=lock?"Tahák je dostupný jen mimo hru (před prvním výběrem linky a po dohrání).":"";if(lock&&$("trn")&&!$("trn").hidden)trnClose()}
+const lnames=a=>a.slice(0,8).map(i=>esc(L[i].n)).join(", ")+(a.length>8?" +"+(a.length-8):"");
+function trnList(q){const el=$("trlist");if(!el)return;const all=trainStops(),f=all.filter(r=>S[r.x].toLowerCase().includes((q||"").toLowerCase()));
+ el.innerHTML=f.length?f.map(r=>`<div class="trrow"><b>${esc(S[r.x])}</b><span>🚆 ${lnames(r.tr)} · 🚌 ${lnames(r.bs)}</span></div>`).join(""):'<span class="rules">Nic nenalezeno</span>';
+ const c=$("trcount");if(c)c.textContent=all.length+" stanic celkem"}
+function trnOpen(){if(gameOn())return;$("trn").hidden=false;
+ $("trnbody").innerHTML=`<p><b>Proč tahák existuje:</b> hra spojuje zastávky podle názvu, takže přestoupit jde jen mezi zastávkami, které se jmenují stejně. Vlaková stanice ale často nese jiný název než autobusová zastávka hned vedle ní (například „Praha hlavní nádraží“ a „Hlavní nádraží“) a hra je bere jako dvě různé zastávky, mezi kterými se přestoupit nedá.</p><p>Označit vlakové stanice přímo ve hře by ji příliš zjednodušilo, proto je tady seznam všech zastávek, kde stojí autobus i vlak pod stejným názvem. Jen tam se mezi nimi dá přestoupit (záleží ještě na směru linky). Tahák je dostupný jen mimo hru.</p><input id="trq" placeholder="Hledat stanici…" autocomplete="off"><div id="trlist"></div><p class="rules" id="trcount" style="margin:8px 0 0"></p>`;trnList("")}
+const trnClose=()=>{$("trn").hidden=true};
 function renderAcct(){const a=$("acct");if(!a)return;{const tb=$("totbtn");if(tb)tb.hidden=!LBON}
  if(!LBON){a.innerHTML="";return}
  if(acct){a.innerHTML=`<button class="btn chip" data-a="acct">👤 ${esc(acct.name)} ▾</button>${acctOpen?`<div class="amenu card"><div class="rules" style="margin-bottom:8px">Skóre účtu: <b>${fmtP(acct.score||0)}</b> b. · odehráno her: ${acct.games||0}</div><label class="rules">Jméno ve hře IDOSle</label><input id="un" maxlength="20" value="${esc(acct.name)}" autocomplete="off"><div class="row"><button class="btn p" data-a="rename">Uložit jméno</button><button class="btn" data-a="logout">Odhlásit se</button></div>${acctMsg?`<p class="rules ${acctMsg==="Uloženo."?"":"warn"}" style="margin:8px 0 0">${esc(acctMsg)}</p>`:""}<label class="opt" style="margin-top:10px"><input type="checkbox" id="autoup" ${acct.autoUpload!==false?"checked":""}><span>Automaticky nahrát na žebříček<small>po dohrání se výsledek sám zapíše do žebříčku (výchozí)</small></span></label><div class="mset"><div class="rules">Mapa po tahu</div>${[["line","Zobrazit linku","poloha i zoom se upraví, aby byla vidět celá linka"],["none","Žádný pohyb","zůstane zoom i poloha"],["last","Nejnovější přestup","zůstane zoom, mapa se vystředí na poslední přestup"]].map(([v,t,h])=>`<label class="opt"><input type="radio" name="mm" value="${v}" ${mapMode===v?"checked":""}><span>${t}${v==="line"?" (výchozí)":""}<small>${h}</small></span></label>`).join("")}</div><p class="rules" style="margin:8px 0 0;font-size:.75rem">Jméno se ukazuje v žebříčku a není spojené s tvým účtem Google. Rozehraná hra se ukládá k účtu, takže v ní můžeš pokračovat na jiném zařízení.</p></div>`:""}`}
@@ -476,6 +497,7 @@ function drawMap(){
 function render(){
  drawMap();
  tick();
+ trainSync();
  $("sub").textContent=`Denní hra č. ${NUM} · ${d.toLocaleDateString("cs-CZ")}`;
  $("goal").innerHTML=`<div><small>Start</small><strong>${esc(S[P.a])}</strong></div><div class="arr">→</div><div><small>Cíl</small><strong>${esc(S[P.b])}</strong></div>`;
  const pe=$("path");pe.hidden=!legs.length;
@@ -497,15 +519,15 @@ function render(){
   return}
  const c=cur();
  const head=`<h2>Jsi na zastávce</h2><div style="font-size:1.2rem;font-weight:700;margin-bottom:10px">${esc(S[c])}</div>`;
+ const V=visited(),ls=at[c].filter(l=>!usedSet().has(l)&&reach[l].get(c).some(t=>!V.has(t)));
+ const grid=ls.length?`<h2>Nastup na linku</h2><div class="grid${pend!==null?" has":""}">${ls.map(l=>`<button class="lb${l===pend?" sel":""}" data-l="${l}" style="background:${L[l].c};color:${fg(L[l].c)}">${esc(L[l].n)}</button>`).join("")}</div>`:`<p class="rules">Odsud už nejede žádná další linka – použij Zpět.</p>`;
  if(pend===null){
-  const V=visited(),ls=at[c].filter(l=>!usedSet().has(l)&&reach[l].get(c).some(t=>!V.has(t)));
-  p.innerHTML=head+(ls.length?`<h2>Nastup na linku</h2><div class="grid">${ls.map(l=>`<button class="lb" data-l="${l}" style="background:${L[l].c};color:${fg(L[l].c)}">${esc(L[l].n)}</button>`).join("")}</div>`
-   :`<p class="rules">Odsud už nejede žádná další linka – použij Zpět.</p>`)+`<div class="row">${undo}</div>`;
+  p.innerHTML=head+grid+`<div class="row">${undo}</div>`;
  }else{
   if(confirmT){p.innerHTML=head+`<div class="wbox"><b>Pozor, tohle je konec hry.</b><br>Vystoupením v cíli (${esc(S[P.b])}) trasu uzavřeš a vrátit se zpět už nepůjde. Výsledek bude ${legs.length+1} ${legs.length+1==1?"spoj":legs.length+1<=4?"spoje":"spojů"}.</div><div class="row"><button class="btn p" data-a="finish">Dokončit hru</button><button class="btn" data-a="cancel">Ještě to zkusím lépe</button></div>`;return}
   const ts=reach[pend].get(c).filter(t=>!visited().has(t)).sort((x,y)=>S[x].localeCompare(S[y],"cs"));
   const fl=ts.filter(t=>S[t].toLowerCase().includes(filter.toLowerCase()));
-  p.innerHTML=head+`<h2>Jedeš linkou ${badge(pend)} – kde vystoupíš?</h2><input id="q" placeholder="Hledat zastávku…" value="${esc(filter)}" autocomplete="off">
+  p.innerHTML=head+grid+`<h2 style="margin-top:14px">Jedeš linkou ${badge(pend)} – kde vystoupíš?</h2><input id="q" placeholder="Hledat zastávku…" value="${esc(filter)}" autocomplete="off">
   <div class="stops">${fl.map(t=>`${(()=>{const why=reasonFor(pend,t);return`<button class="sb${t===P.b?" t":""}${why?" off":""}" data-s="${t}"${why?" disabled":""}><span class="nm">${esc(S[t])}${t===P.b?" 🏁":""}</span>${why?`<small class="why">${why}</small>`:""}</button>`})()}`).join("")||'<span class="rules">Nic nenalezeno</span>'}</div>
   <div class="row"><button class="btn" data-a="back">← Jiná linka</button>${undo}</div>`;
   const q=$("q");q.oninput=()=>{filter=q.value;const pos=q.selectionStart;render();const n=$("q");n.focus();n.setSelectionRange(pos,pos)};
@@ -515,13 +537,18 @@ document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.i
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("tot")&&!$("tot").hidden)totClose()});
 $("tot").addEventListener("click",e=>{if(e.target===$("tot"))totClose()});
 document.addEventListener("change",e=>{if(e.target&&e.target.name==="mm")setMapMode(e.target.value);if(e.target&&e.target.id==="autoup")setAutoUpload(e.target.checked)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("trn")&&!$("trn").hidden)trnClose()});
+$("trn").addEventListener("click",e=>{if(e.target===$("trn"))trnClose()});
+document.addEventListener("input",e=>{if(e.target&&e.target.id==="trq")trnList(e.target.value)});
 document.addEventListener("click",e=>{
  if(acctOpen&&!(e.target.closest&&e.target.closest("#acct"))){acctOpen=false;acctMsg="";renderAcct()}   // klik kamkoliv mimo menu ho zavře
  const b=e.target.closest("button");if(!b)return;
- if(b.dataset.l!==undefined){pend=+b.dataset.l;filter="";if(t0===null&&!legs.length){t0=srv();saveLocal();tick()}}
+ if(b.dataset.l!==undefined){const l=+b.dataset.l;pend=pend===l?null:l;filter="";if(pend!==null&&t0===null&&!legs.length){t0=srv();saveLocal();tick()}}
  else if(b.dataset.s!==undefined)chooseExit(+b.dataset.s)
  else if(b.dataset.a==="finish"){te=srv();legs.push({l:pend,to:P.b});pend=null;confirmT=false;save()}
  else if(b.dataset.a==="cancel")confirmT=false;
+ else if(b.dataset.a==="trn-open"){trnOpen();return}
+ else if(b.dataset.a==="trn-close"){trnClose();return}
  else if(b.dataset.a==="undo"){if(done())return;confirmT=false;if(pend!==null)pend=null;else legs.pop();save()}
  else if(b.dataset.a==="back"){pend=null;confirmT=false}
  else if(b.dataset.a==="zin"||b.dataset.a==="zout"){zoomAt(.5,.5,b.dataset.a==="zin"?.6:1/.6);return}

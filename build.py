@@ -112,7 +112,9 @@ def demo():
          "T5|Pankrác,Budějovická,Karlovo náměstí,Národní třída,Můstek,Muzeum",
          "T6|Skalka,Strašnická,Chodov,Háje"]
     defs = [("A", "#00A562", 1, A), ("B", "#F8B322", 1, B), ("C", "#CF003D", 1, C)] + \
-           [(x.split("|")[0], "#1565C0", 0, x.split("|")[1]) for x in X]
+           [(x.split("|")[0], "#1565C0", 0, x.split("|")[1]) for x in X] + \
+           [("S1", "#7B1FA2", 2, "Zličín,Smíchovské nádraží,Hlavní nádraží,Vysočanská"), ("R2", "#7B1FA2", 2, "Hlavní nádraží,Florenc,Černý Most"),
+            ("101", "#455A64", 3, "Smíchovské nádraží,Radlická,Jinonice"), ("102", "#455A64", 3, "Hlavní nádraží,Muzeum,Náměstí Míru")]
     stops, idx, lines = [], {}, []
     for n, c, t, s in defs:
         q = []
