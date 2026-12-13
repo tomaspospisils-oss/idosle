@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """IDOSle builder: GTFS (PID) -> index.html s vloženými daty.
-Použití:  python3 build.py cesta/k/GTFS [--types 0,1,2,3] [--zone-regions 1,2] [--night] [--contact kontakt] [--server] [--merge-dist 500] [--no-shapes] [--days 30] [--puzzles puzzles.json] [--updated 23.11.2026] [-o index.html]
-          python3 build.py --demo          (malá ukázková síť)"""
+Použití:  python3 build.py cesta/k/GTFS [--types 0,1,2,3] [--zone-regions 1,2] [--night] [--contact kontakt] [--server] [--merge-dist 500] [--no-shapes] [--days 30] [--puzzles puzzles.json] [--updated 23.11.2026] [-o index.html]"""
 import csv, json, sys, os, argparse, zipfile, io, zlib, random, datetime
 from collections import deque
 sys.setrecursionlimit(10000)
@@ -200,33 +199,6 @@ def from_gtfs(src, types, regions=None, night=False, merge_dist=500, shapes=True
     if use_sh: print(f"tvary tras napárovány na {stat[1]} z {stat[0]} posloupností zastávek (ostatní se kreslí přímkami)")
     return {"stops": stops, "xy": xy, "lines": list(lines.values())}
 
-XYD = {}
-for _r in """Nemocnice Motol|50.0746|14.3395;Petřiny|50.0833|14.3545;Nádraží Veleslavín|50.0888|14.3586;Bořislavka|50.0975|14.3735;Dejvická|50.1004|14.3944;Hradčanská|50.0971|14.4041;Malostranská|50.0911|14.4094;Staroměstská|50.0881|14.4172;Můstek|50.0838|14.4242;Muzeum|50.0790|14.4305;Náměstí Míru|50.0751|14.4375;Jiřího z Poděbrad|50.0777|14.4490;Flora|50.0777|14.4617;Želivského|50.0782|14.4741;Strašnická|50.0734|14.4902;Skalka|50.0693|14.5066;Depo Hostivař|50.0732|14.5203;Zličín|50.0536|14.2735;Stodůlky|50.0469|14.2987;Luka|50.0452|14.3186;Lužiny|50.0455|14.3317;Hůrka|50.0477|14.3441;Nové Butovice|50.0510|14.3523;Jinonice|50.0546|14.3711;Radlická|50.0587|14.3881;Smíchovské nádraží|50.0614|14.4100;Anděl|50.0707|14.4032;Karlovo náměstí|50.0759|14.4187;Národní třída|50.0803|14.4204;Náměstí Republiky|50.0902|14.4290;Florenc|50.0905|14.4396;Křižíkova|50.0921|14.4506;Invalidovna|50.0951|14.4617;Palmovka|50.1032|14.4741;Českomoravská|50.1060|14.4930;Vysočanská|50.1103|14.5026;Kolbenova|50.1105|14.5164;Hloubětín|50.1070|14.5384;Rajská zahrada|50.1066|14.5594;Černý Most|50.1086|14.5737;Letňany|50.1307|14.5138;Prosek|50.1254|14.5011;Střížkov|50.1260|14.4806;Ládví|50.1269|14.4691;Kobylisy|50.1255|14.4535;Nádraží Holešovice|50.1096|14.4403;Vltavská|50.1000|14.4390;Hlavní nádraží|50.0832|14.4349;I. P. Pavlova|50.0750|14.4300;Vyšehrad|50.0617|14.4300;Pražského povstání|50.0557|14.4351;Pankrác|50.0513|14.4390;Budějovická|50.0445|14.4490;Kačerov|50.0420|14.4519;Roztyly|50.0334|14.4770;Chodov|50.0316|14.4909;Opatov|50.0285|14.5069;Háje|50.0305|14.5278""".split(";"):
-    _n, _a, _o = _r.split("|"); XYD[_n] = (float(_a), float(_o))  # přibližné souřadnice, jen pro demo
-
-def demo():
-    A = "Nemocnice Motol,Petřiny,Nádraží Veleslavín,Bořislavka,Dejvická,Hradčanská,Malostranská,Staroměstská,Můstek,Muzeum,Náměstí Míru,Jiřího z Poděbrad,Flora,Želivského,Strašnická,Skalka,Depo Hostivař"
-    B = "Zličín,Stodůlky,Luka,Lužiny,Hůrka,Nové Butovice,Jinonice,Radlická,Smíchovské nádraží,Anděl,Karlovo náměstí,Národní třída,Můstek,Náměstí Republiky,Florenc,Křižíkova,Invalidovna,Palmovka,Českomoravská,Vysočanská,Kolbenova,Hloubětín,Rajská zahrada,Černý Most"
-    C = "Letňany,Prosek,Střížkov,Ládví,Kobylisy,Nádraží Holešovice,Vltavská,Florenc,Hlavní nádraží,Muzeum,I. P. Pavlova,Vyšehrad,Pražského povstání,Pankrác,Budějovická,Kačerov,Roztyly,Chodov,Opatov,Háje"
-    X = ["T1|Anděl,Karlovo náměstí,I. P. Pavlova,Náměstí Míru,Flora",
-         "T2|Dejvická,Vltavská,Náměstí Republiky,Palmovka",
-         "T3|Hradčanská,Nádraží Holešovice,Ládví",
-         "T4|Smíchovské nádraží,Anděl,Malostranská,Staroměstská,Náměstí Republiky,Křižíkova",
-         "T5|Pankrác,Budějovická,Karlovo náměstí,Národní třída,Můstek,Muzeum",
-         "T6|Skalka,Strašnická,Chodov,Háje"]
-    defs = [("A", "#00A562", 1, A), ("B", "#F8B322", 1, B), ("C", "#CF003D", 1, C)] + \
-           [(x.split("|")[0], "#1565C0", 0, x.split("|")[1]) for x in X] + \
-           [("S1", "#7B1FA2", 2, "Zličín,Smíchovské nádraží,Hlavní nádraží,Vysočanská"), ("R2", "#7B1FA2", 2, "Hlavní nádraží,Florenc,Černý Most"),
-            ("101", "#455A64", 3, "Smíchovské nádraží,Radlická,Jinonice"), ("102", "#455A64", 3, "Hlavní nádraží,Muzeum,Náměstí Míru")]
-    stops, idx, lines = [], {}, []
-    for n, c, t, s in defs:
-        q = []
-        for nm in s.split(","):
-            if nm not in idx: idx[nm] = len(stops); stops.append(nm)
-            q.append(idx[nm])
-        lines.append({"n": n, "c": c, "t": t, "d": [q, q[::-1]]})
-    return {"stops": stops, "xy": [list(XYD[n]) for n in stops], "lines": lines}
-
 def graph(data):
     reach, at = [], [[] for _ in data["stops"]]
     for li, l in enumerate(data["lines"]):
@@ -323,7 +295,7 @@ def pin_puzzles(data, path, days, lo=3, hi=6):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("src", nargs="?"); p.add_argument("--demo", action="store_true")
+    p.add_argument("src")
     p.add_argument("--updated", default=None, help="datum aktualizace spojů (DD.MM.RRRR), výchozí = dnes")
     p.add_argument("--night", action="store_true", help="vyřadí noční linky (routes.txt: is_night = 1)")
     p.add_argument("--puzzles", default=None, help="soubor s připnutými zadáními (výchozí puzzles.json vedle build.py, s --server data/puzzles.json)")
@@ -335,23 +307,20 @@ if __name__ == "__main__":
     p.add_argument("--types", default="0,1,2,3")
     p.add_argument("--zone-regions", default=None, help="hodnoty zone_region_type ke ponechání, např. 1 nebo 1,2"); p.add_argument("-o", default=None, help="výstup (výchozí index.html, s --server public/index.html)")
     a = p.parse_args()
-    if a.server and a.demo: sys.exit("--server nejde s --demo (nejsou připnutá zadání)")
     a.o = a.o or os.path.join(HERE, "public", "index.html") if a.server else (a.o or "index.html")
     a.puzzles = a.puzzles or os.path.join(HERE, "data" if a.server else "", "puzzles.json")
     for f in (a.o, a.puzzles): os.makedirs(os.path.dirname(os.path.abspath(f)), exist_ok=True)
-    data = demo() if a.demo else from_gtfs(a.src, {int(x) for x in a.types.split(",")}, {x.strip() for x in a.zone_regions.split(",")} if a.zone_regions else None, a.night, a.merge_dist, not a.no_shapes)
+    data = from_gtfs(a.src, {int(x) for x in a.types.split(",")}, {x.strip() for x in a.zone_regions.split(",")} if a.zone_regions else None, a.night, a.merge_dist, not a.no_shapes)
     import hashlib   # verze dat: stránka ji posílá s výsledkem, server odmítne výsledek z jiné verze dat
     data["ver"] = hashlib.sha1(json.dumps([data["stops"], [[l["n"], l["t"], l["d"]] for l in data["lines"]]], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:10]
     if a.contact: data["contact"] = a.contact
-    if a.demo: data["demo"] = True   # ukázka: žebříček je jen nasimulovaný v prohlížeči
-    if not a.demo:
-        keep = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()  # do stránky jen aktuální a budoucí dny
-        pz = pin_puzzles(data, a.puzzles, a.days)
-        if a.server:   # server si pro ověření výsledků do žebříčku nechá kopii grafu (data/graph.json), ve stránce není
-            gp = os.path.join(os.path.dirname(os.path.abspath(a.puzzles)), "graph.json")
-            json.dump({"ver": data["ver"], "stops": data["stops"], "lines": [{"n": l["n"], "t": l["t"], "d": l["d"]} for l in data["lines"]]}, open(gp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-            data["api"] = "/api/puzzle"   # zadání zůstane jen na serveru (data/puzzles.json), ve stránce není
-        else: data["puzzles"] = {k: v for k, v in pz.items() if k >= keep}
+    keep = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()  # do stránky jen aktuální a budoucí dny
+    pz = pin_puzzles(data, a.puzzles, a.days)
+    if a.server:   # server si pro ověření výsledků do žebříčku nechá kopii grafu (data/graph.json), ve stránce není
+        gp = os.path.join(os.path.dirname(os.path.abspath(a.puzzles)), "graph.json")
+        json.dump({"ver": data["ver"], "stops": data["stops"], "lines": [{"n": l["n"], "t": l["t"], "d": l["d"]} for l in data["lines"]]}, open(gp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        data["api"] = "/api/puzzle"   # zadání zůstane jen na serveru (data/puzzles.json), ve stránce není
+    else: data["puzzles"] = {k: v for k, v in pz.items() if k >= keep}
     tpl = open(os.path.join(HERE, "idosle_template.html"), encoding="utf-8").read()
     import datetime
     upd = a.updated or datetime.date.today().strftime("%d.%m.%Y")
