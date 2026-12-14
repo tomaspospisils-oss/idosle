@@ -85,7 +85,7 @@ input{width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;margin-bott
 .lbform{margin-top:12px;text-align:left}.lbform .row{justify-content:center}
 .lbt td:first-child,.lbt th:first-child{width:2.6em;color:var(--mut)}.lbt td:nth-child(2),.lbt th:nth-child(2){text-align:left}
 .topbar{min-height:44px}
-#trainbtn{position:absolute;top:calc(54px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right));z-index:24}#trainbtn:disabled{opacity:.45;cursor:not-allowed}
+#trainbtn{position:absolute;top:calc(54px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right));z-index:24}#trainbtn.locked{opacity:.45;cursor:not-allowed}
 @media (max-width:520px){.topbar{min-height:92px}}
 .trrow{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line)}.trrow span{color:var(--mut);font-size:.82rem}
 #trlist{max-height:46vh;overflow-y:auto;margin-top:8px}
@@ -347,12 +347,12 @@ function trainStops(){if(trainList)return trainList;const sl=S.map(()=>[]);
  trainList=[];sl.forEach((ls,x)=>{const tr=ls.filter(i=>L[i].t===2),bs=ls.filter(i=>L[i].t===3||L[i].t===11);if(tr.length&&bs.length)trainList.push({x,tr,bs})});
  return trainList.sort((a,b)=>S[a.x].localeCompare(S[b.x],"cs"))}
 const gameOn=()=>!done()&&((typeof t0!=="undefined"&&t0!==null)||legs.length>0||pend!==null);   // hra běží = od prvního výběru linky do dohrání
-function trainSync(){const b=$("trainbtn");if(!b)return;b.hidden=!L.some(l=>l.t===2);const lock=gameOn();b.disabled=lock;b.title=lock?"Tahák je dostupný jen mimo hru (před prvním výběrem linky a po dohrání).":"";if(lock&&$("trn")&&!$("trn").hidden)trnClose()}
+function trainSync(){const b=$("trainbtn");if(!b)return;b.hidden=!L.some(l=>l.t===2);const lock=gameOn();b.classList[lock?"add":"remove"]("locked");b.setAttribute("aria-disabled",String(lock));b.title=lock?"Tahák je dostupný jen mimo hru (před prvním výběrem linky a po dohrání).":"";if(lock&&$("trn")&&!$("trn").hidden)trnClose()}
 const lnames=a=>a.slice(0,8).map(i=>esc(L[i].n)).join(", ")+(a.length>8?" +"+(a.length-8):"");
 function trnList(q){const el=$("trlist");if(!el)return;const all=trainStops(),f=all.filter(r=>S[r.x].toLowerCase().includes((q||"").toLowerCase()));
  el.innerHTML=f.length?f.map(r=>`<div class="trrow"><b>${esc(S[r.x])}</b><span>🚆 ${lnames(r.tr)} · 🚌 ${lnames(r.bs)}</span></div>`).join(""):'<span class="rules">Nic nenalezeno</span>';
  const c=$("trcount");if(c)c.textContent=all.length+" stanic celkem"}
-function trnOpen(){if(gameOn())return;$("trn").hidden=false;
+function trnOpen(){if(gameOn()){note("Tahák není během hry dostupný.");return}$("trn").hidden=false;
  $("trnbody").innerHTML=`<p><b>Proč tahák existuje:</b> hra spojuje zastávky podle názvu, takže přestoupit jde jen mezi zastávkami, které se jmenují stejně. Vlaková stanice ale často nese jiný název než autobusová zastávka hned vedle ní (například „Praha hlavní nádraží“ a „Hlavní nádraží“) a hra je bere jako dvě různé zastávky, mezi kterými se přestoupit nedá.</p><p>Označit vlakové stanice přímo ve hře by ji příliš zjednodušilo, proto je tady seznam všech zastávek, kde stojí autobus i vlak pod stejným názvem. Jen tam se mezi nimi dá přestoupit (záleží ještě na směru linky). Tahák je dostupný jen mimo hru.</p><input id="trq" placeholder="Hledat stanici…" autocomplete="off"><div id="trlist"></div><p class="rules" id="trcount" style="margin:8px 0 0"></p>`;trnList("")}
 const trnClose=()=>{$("trn").hidden=true};
 function renderAcct(){const a=$("acct");if(!a)return;{const tb=$("totbtn");if(tb)tb.hidden=!LBON}
@@ -528,7 +528,7 @@ function render(){
  if(done()){
   if(!final){const sp=P.best?null:shortest(P.a,P.b);final=P.best||(sp?sp.length:legs.length)}
   const n=legs.length;
-  p.innerHTML=`<div class="res"><div>Cíl dosažen!</div><div class="big">${n}</div><div>${n==1?"spoj":n<=4?"spoje":"spojů"} · ${n<final?"našel jsi kratší trasu, než znal počítač ("+final+")":n===final?"optimální trasa! 🎉":"optimum je "+final}${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}</div>
+  p.innerHTML=`<div class="res"><div>Cíl dosažen!</div><div class="big">${n}</div><div>${n==1?"spoj":n<=4?"spoje":"spojů"} · ${n<final?"našel jsi kratší trasu, než znal počítač ("+final+")":n===final?"optimální trasa":"optimum je "+final}${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}</div>
   <div class="emo">${legs.map(x=>ic(x.l)).join("")}</div>${creditLine()}<div class="row" style="justify-content:center"><button class="btn p" data-a="share">Sdílet výsledek</button>${LBON?`<button class="btn" data-a="upload" ${board&&board.me||sending?"disabled":""}>${board&&board.me?"Nahráno ✓":sending?"Odesílám…":"Nahrát na žebříček"}</button>`:""}</div>${LBON&&upMsg?`<p class="warn" style="text-align:center;margin:8px 0 0">${esc(upMsg)}</p>`:""}</div>`;
   const mt=medalTiers(final),me=n<mt[0].lo?mt[0]:mt.find(m=>n>=m.lo&&n<=m.hi),md=$("medals");
   md.innerHTML=`<h2>Medaile</h2><table class="med"><tr><th>Medaile</th><th>Počet spojů</th></tr>${mt.map(m=>`<tr class="${m===me?"me":m.lo>m.hi?"na":""}"><td>${m.e} ${m.n}${m===me?" ← ty":""}</td><td>${rng(m)}</td></tr>`).join("")}</table><p class="rules">Rozsahy vycházejí z optimální trasy (${final} spojů).</p>`;md.hidden=false;
@@ -582,7 +582,7 @@ document.addEventListener("click",e=>{
  else if(b.dataset.a==="rename"){const i=$("un");rename(i?i.value:"");return}
  else if(b.dataset.a==="logout"){logout();return}
  else if(b.dataset.a==="login-demo"){acct={name:"Hráč-4821",score:12.4,games:3,autoUpload:true};renderAcct();if(done())loadBoard();return}
- else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů (optimum: ${final})${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
+ else if(b.dataset.a==="share"){const t=`IDOSle #${NUM}\n${S[P.a]} → ${S[P.b]}\n${legs.length} spojů${elapsed()!==null?" · ⏱ "+fmtT(elapsed(),true):""}\n${legs.map(x=>ic(x.l)).join("")}\nhttps://idosle.vercel.app`;
   const toast=$("copy-toast");
   const showToast=()=>{toast.classList.add("show");clearTimeout(window.copyToastTimer);window.copyToastTimer=setTimeout(()=>toast.classList.remove("show"),2600)};
   if(navigator.clipboard&&navigator.clipboard.writeText){
