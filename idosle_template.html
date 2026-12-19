@@ -357,7 +357,7 @@ function trnOpen(){if(gameOn()){note("Tahák není během hry dostupný.");retur
 const trnClose=()=>{$("trn").hidden=true};
 function renderAcct(){const a=$("acct");if(!a)return;{const tb=$("totbtn");if(tb)tb.hidden=!LBON}
  if(!LBON){a.innerHTML="";return}
- if(acct){a.innerHTML=`<button class="btn chip" data-a="acct">👤 ${esc(acct.name)} ▾</button>${acctOpen?`<div class="amenu card"><div class="rules" style="margin-bottom:8px">Skóre účtu: <b>${fmtP(acct.score||0)}</b> b. · odehráno her: ${acct.games||0}</div><label class="rules">Jméno ve hře IDOSle</label><input id="un" maxlength="20" value="${esc(acct.name)}" autocomplete="off"><div class="row"><button class="btn p" data-a="rename">Uložit jméno</button><button class="btn" data-a="logout">Odhlásit se</button></div>${acctMsg?`<p class="rules ${acctMsg==="Uloženo."?"":"warn"}" style="margin:8px 0 0">${esc(acctMsg)}</p>`:""}<label class="opt" style="margin-top:10px"><input type="checkbox" id="autoup" ${acct.autoUpload!==false?"checked":""}><span>Automaticky nahrát na žebříček<small>po dohrání se výsledek sám zapíše do žebříčku (výchozí)</small></span></label><div class="mset"><div class="rules">Mapa po tahu</div>${[["line","Zobrazit linku","poloha i zoom se upraví, aby byla vidět celá linka"],["none","Žádný pohyb","zůstane zoom i poloha"],["last","Nejnovější přestup","zůstane zoom, mapa se vystředí na poslední přestup"]].map(([v,t,h])=>`<label class="opt"><input type="radio" name="mm" value="${v}" ${mapMode===v?"checked":""}><span>${t}${v==="line"?" (výchozí)":""}<small>${h}</small></span></label>`).join("")}</div><p class="rules" style="margin:8px 0 0;font-size:.75rem">Jméno se ukazuje v žebříčku a není spojené s tvým účtem Google. Rozehraná hra se ukládá k účtu, takže v ní můžeš pokračovat na jiném zařízení.</p></div>`:""}`}
+ if(acct){a.innerHTML=`<button class="btn chip" data-a="acct">👤 ${esc(acct.name)} ▾</button>${acctOpen?`<div class="amenu card"><div class="rules" style="margin-bottom:8px">Skóre účtu: <b>${fmtP(acct.score||0)}</b> b. · odehráno her: ${acct.games||0}</div><label class="rules">Jméno ve hře IDOSle</label><input id="un" maxlength="20" value="${esc(acct.name)}" autocomplete="off"><div class="row"><button class="btn p" data-a="rename">Uložit jméno</button><button class="btn" data-a="logout">Odhlásit se</button></div>${acctMsg?`<p class="rules ${acctMsg==="Uloženo."?"":"warn"}" style="margin:8px 0 0">${esc(acctMsg)}</p>`:""}<label class="opt" style="margin-top:10px"><input type="checkbox" id="autoup" ${acct.autoUpload!==false?"checked":""}><span>Automaticky nahrát na žebříček<small>po dohrání se výsledek sám zapíše do žebříčku (výchozí)</small></span></label><div class="mset"><div class="rules">Mapa po tahu</div>${[["line","Zobrazit linku","poloha i zoom se upraví, aby byla vidět celá linka"],["none","Žádný pohyb","zůstane zoom i poloha"],["last","Nejnovější přestup","zůstane zoom, mapa se vystředí na poslední přestup"]].map(([v,t,h])=>`<label class="opt"><input type="radio" name="mm" value="${v}" ${mapMode===v?"checked":""}><span>${t}${v==="line"?" (výchozí)":""}<small>${h}</small></span></label>`).join("")}</div>${HAS_SH?`<div class="mset"><div class="rules">Kvalita mapy</div>${[["lite","Lite","přímé čáry mezi zastávkami, pro méně výkonná zařízení",AUTO_LITE],["full","Full","přesné trasy podle tvarů tratí, pro výkonnější zařízení",!AUTO_LITE]].map(([v,t,h,df])=>`<label class="opt"><input type="radio" name="mq" value="${v}" ${(LITE?"lite":"full")===v?"checked":""}><span>${t}${df?" (výchozí pro toto zařízení)":""}<small>${h}</small></span></label>`).join("")}</div>`:""}<p class="rules" style="margin:8px 0 0;font-size:.75rem">Jméno se ukazuje v žebříčku a není spojené s tvým účtem Google. Rozehraná hra se ukládá k účtu, takže v ní můžeš pokračovat na jiném zařízení.</p></div>`:""}`}
  else if(DATA.demo&&!API)a.innerHTML=`<button class="btn" data-a="login-demo">Přihlásit se (ukázka)</button>`;
  else{a.innerHTML=`<div id="gbtn"></div>`;loadGSI();drawG()}}
 async function onCred(resp){try{acct=(await post(API+"/auth",{credential:resp.credential})).user;creditReq=false;credit=null;autoUpTried=false;applyAcctMode();acctMsg="";upMsg="";renderAcct();await pullGame();if(done())loadBoard();else render()}catch(e){upMsg=e.message;renderAcct();render()}}
@@ -382,6 +382,9 @@ function totRender(){const b=$("totbody");if(!b)return;
 async function totOpen(){$("tot").hidden=false;totData=null;totErr=false;totRender();try{totData=await totGet()}catch(e){totErr=true}totRender()}
 const totClose=()=>{$("tot").hidden=true};
 async function setAutoUpload(v){if(!acct)return;acct.autoUpload=v;if(v)autoUpTried=false;renderAcct();if(API){try{await post(API+"/me",{autoUpload:v})}catch(e){acctMsg=e.message;renderAcct()}}if(done())render()}
+// kvalita mapy: lite = přímé čáry mezi zastávkami (méně výkonná zařízení), full = tvary tras; ukládá se jen v tomto zařízení
+function applyQuality(){BG=XY?(LITE?buildBG():buildBGFull()):"";bgInit=false;const el=$("map");el.innerHTML="";el.classList.remove("lite");drawMap()}
+function setMapQuality(v){if(v!=="lite"&&v!=="full")return;mapQ=v;try{localStorage.setItem("idosle:mapq",v)}catch(e){}LITE=v==="lite";applyQuality();renderAcct()}
 async function setMapMode(m){if(!MODES.includes(m))return;setModeLocal(m);if(acct)acct.mapMode=m;renderAcct();drawMap();
  if(API&&acct){try{await post(API+"/me",{mapMode:m})}catch(e){acctMsg=e.message;renderAcct()}}}
 // po přihlášení: nastavení z účtu má přednost; když ho účet ještě nemá, nahraje se místní
@@ -439,8 +442,11 @@ const pts=ps=>ps.map(p=>fx(p[0])+","+fx(p[1])).join(" ");   // ps = body [x, y]
 function decPoly(s){const o=[];let i=0,la=0,lo=0;while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;o.push([la/1e5,lo/1e5])}return o}
 // tvary tras (shapes.txt): sh[posloupnost] = {p: kódovaná lomená čára, i: pozice jednotlivých zastávek v ní}; bez nich se kreslí přímky mezi zastávkami
 // Na telefonech (nebo s ?map=lite) se tvary tras nepoužijí a mapa kreslí přímky mezi zastávkami (méně vrcholů = plynulejší); ?map=full vynutí přesné trasy
-const LITE=(()=>{try{const m=(location.search||"").match(/[?&]map=(full|lite)/);if(m)return m[1]==="lite";const ua=navigator.userAgent||"";
+const AUTO_LITE=(()=>{try{const ua=navigator.userAgent||"";
  return /Android.+Mobile|iPhone|iPod|Windows Phone|Mobile.+Firefox/i.test(ua)||(matchMedia("(pointer:coarse)").matches&&Math.min(screen.width,screen.height)<500)}catch(e){return false}})();
+const HAS_SH=L.some(l=>l.sh&&l.sh.some(Boolean));   // data obsahují tvary tras (jinak je lite i full stejné a volba se nezobrazí)
+let mapQ=null;try{const v=localStorage.getItem("idosle:mapq");mapQ=v==="lite"||v==="full"?v:null}catch(e){}
+let LITE=(()=>{try{const m=(location.search||"").match(/[?&]map=(full|lite)/);if(m)return m[1]==="lite"}catch(e){}return mapQ?mapQ==="lite":AUTO_LITE})();   // pořadí: adresa, nastavení, automatika
 const SHC=new Map();
 function shp(l,qi){const e=L[l].sh&&L[l].sh[qi];if(LITE||!e)return null;const k=l+"."+qi;let v=SHC.get(k);if(!v){v=decPoly(e.p).map(c=>[c[1]*K*1000,-c[0]*1000]);SHC.set(k,v)}return v}
 function runPts(l,qi,a,b){const e=L[l].sh&&L[l].sh[qi],v=e&&shp(l,qi);if(v)return v.slice(e.i[a],e.i[b]+1);return L[l].d[qi].slice(a,b+1).map(pj).filter(Boolean)}
@@ -450,7 +456,7 @@ const buildBGFull=()=>L.map((l,li)=>l.d.map((q,qi)=>{let p=shp(li,qi)||q.map(pj)
 function buildBG(){const o=[];L.forEach((l,li)=>{l.d.forEach((q,qi)=>{const r=q.slice().reverse().join(",");if(qi>0&&r!==q.join(",")&&l.d.findIndex(x=>x.join(",")===r)<qi)return;
    const v=shp(li,qi)||q.map(pj).filter(Boolean),p=[v[0]];for(let k=1;k<v.length-1;k++){const a=p[p.length-1];if(Math.hypot(v[k][0]-a[0],v[k][1]-a[1])>=.35)p.push(v[k])}p.push(v[v.length-1]);
    if(p.length>1)o.push("M"+p.map(a=>fx(a[0])+" "+fx(a[1])).join("L"))})});return o.join("")}
-const BG=XY?(LITE?buildBG():buildBGFull()):"";
+let BG=XY?(LITE?buildBG():buildBGFull()):"";
 let bgInit=false;
 function seg(l,f,t){let b=null;L[l].d.forEach((q,qi)=>{const i=q.indexOf(f);if(i<0)return;const j=q.indexOf(t,i+1);if(j>0&&(!b||j-i<b.j-b.i))b={qi,i,j}});return b}
 const legPts=(l,f,t)=>{const s=seg(l,f,t);return s?runPts(l,s.qi,s.i,s.j):[pj(f),pj(t)].filter(Boolean)};   // trasa spoje po tvaru tratě
@@ -557,7 +563,7 @@ function render(){
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="un")rename(e.target.value);if(e.key==="Escape"&&acctOpen){acctOpen=false;renderAcct()}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("tot")&&!$("tot").hidden)totClose()});
 $("tot").addEventListener("click",e=>{if(e.target===$("tot"))totClose()});
-document.addEventListener("change",e=>{if(e.target&&e.target.name==="mm")setMapMode(e.target.value);if(e.target&&e.target.id==="autoup")setAutoUpload(e.target.checked)});
+document.addEventListener("change",e=>{if(e.target&&e.target.name==="mm")setMapMode(e.target.value);if(e.target&&e.target.name==="mq")setMapQuality(e.target.value);if(e.target&&e.target.id==="autoup")setAutoUpload(e.target.checked)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("trn")&&!$("trn").hidden)trnClose()});
 $("trn").addEventListener("click",e=>{if(e.target===$("trn"))trnClose()});
 document.addEventListener("input",e=>{if(e.target&&e.target.id==="trq")trnList(e.target.value)});
